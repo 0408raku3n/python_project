@@ -18,6 +18,9 @@ semantic-knowledge = "semantic_knowledge.cli.main:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"semantic_knowledge.llm" = ["prompts/manifest.json", "prompts/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

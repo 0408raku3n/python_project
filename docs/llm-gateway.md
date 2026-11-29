@@ -1,4 +1,4 @@
-# Реализация LLMGateway 
+# Реализация LLMGateway
 
 Контракт определён в [`llm-contracts.md`](llm-contracts.md), §3. Публичные классы доступны из `semantic_knowledge.llm`; бизнес-логика должна принимать аргумент типа `LLMGateway` и **не импортировать** `OpenAILLMGateway` напрямую.
 
@@ -27,7 +27,7 @@ request = LLMRequest(
 # generate_structured(gateway, request) -> dict; для fake предварительно задайте ответы.
 ```
 
-`generate(request)` возвращает `LLMResponse` с исходным текстом и метаданными. Общая функция `generate_structured(gateway, request)` разбирает **один** JSON-объект, отклоняет дубли ключей, `NaN`/`Infinity`, усечённый/пустой ответ и валидирует его против переданной JSON Schema 2020-12. Не выполняет семантических проверок соответствия источнику/графу.
+`generate(request)` возвращает `LLMResponse` с исходным текстом и метаданными. Общая функция `generate_structured(gateway, request)` разбирает **один** JSON-объект, отклоняет дубли ключей, `NaN`/`Infinity`, усечённый/пустой ответ и валидирует его против переданной JSON Schema 2020-12. Не выполняет семантических проверок соответствия источнику/графу: их добавят обработчики операций по плану.
 
 ## Конфигурация и секреты
 
@@ -64,3 +64,7 @@ PYTHONPATH=src python -m pytest
 ```
 
 Тесты реального адаптера используют `httpx.MockTransport`, поэтому не совершают сетевых вызовов. Исключения: `LLMTimeoutError`, `LLMUnavailableError`, `LLMRateLimitError`, `LLMConfigurationError`, `LLMInvalidResponseError`.
+
+## Формирование промптов
+
+Для новых обработчиков вместо ручного составления `LLMMessage` используйте `PromptRegistry.build_request(...)`: он формирует те же `LLMRequest` и `prompt_version`, берёт системные и пользовательские шаблоны из версионированных `.txt`-файлов и передаёт схему отдельно от данных. Существующие ручные запросы к `LLMGateway` остаются совместимыми. OpenAI-адаптер избегает повторного добавления схемы, уже включённой в системный шаблон, и добавляет её для ручных запросов, как прежде. См. [руководство по PromptRegistry](llm-prompts.md).

@@ -61,14 +61,26 @@ class OpenAILLMGateway:
             )
         except (TypeError, ValueError) as exc:
             raise LLMConfigurationError("JSON-схема LLM не сериализуется") from exc
+        # PromptRegistry already embeds the same schema in its system template.
+        # Do not repeat it (tokens/cost); preserve the fallback for hand-written
+        # LLMRequest instances created before the prompt registry existed.
+        schema_compact = json.dumps(
+            request.response_schema, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        schema_messages: list[dict[str, str]] = []
+        if not any(
+            message.role == "system" and schema_compact in message.content
+            for message in request.messages
+        ):
+            schema_messages.append({
+                "role": "system",
+                "content": "The response must match this JSON Schema 2020-12: " + schema_text,
+            })
         payload: dict[str, object] = {
             "model": request.params.model,
             "messages": [
                 {"role": "system", "content": _JSON_SYSTEM_INSTRUCTION},
-                {
-                    "role": "system",
-                    "content": "The response must match this JSON Schema 2020-12: " + schema_text,
-                },
+                *schema_messages,
                 *(
                     {"role": message.role, "content": message.content}
                     for message in request.messages
