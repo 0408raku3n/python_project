@@ -1,0 +1,30 @@
+{
+  "manifest_version": "1",
+  "prompts": {
+    "intent.classify": {
+      "version": "1",
+      "system_file": "intent-classify.system.txt",
+      "user_file": "intent-classify.user.txt",
+      "required_variables": ["text"],
+      "static_payload": {"mode": "automatic"}
+    },
+    "knowledge.extract": {
+      "version": "1",
+      "system_file": "knowledge-extract.system.txt",
+      "user_file": "knowledge-extract.user.txt",
+      "required_variables": ["source_ref", "text"]
+    },
+    "answer.generate": {
+      "version": "1",
+      "system_file": "answer-generate.system.txt",
+      "user_file": "answer-generate.user.txt",
+      "required_variables": ["question", "context"]
+    },
+    "changes.explain": {
+      "version": "1",
+      "system_file": "changes-explain.system.txt",
+      "user_file": "changes-explain.user.txt",
+      "required_variables": ["base_revision", "saved_revision", "applied_changes"]
+    }
+  }
+}

@@ -8,6 +8,7 @@ from .errors import (
     LLMRateLimitError,
     LLMTimeoutError,
     LLMUnavailableError,
+    PromptTemplateError,
 )
 from .fake import ExpectedLLMCall, FakeLLMGateway
 from .gateway import (
@@ -19,6 +20,7 @@ from .gateway import (
     OperationName,
 )
 from .openai_gateway import OpenAILLMGateway
+from .prompt_registry import PromptDefinition, PromptRegistry, RenderedPrompt
 from .structured import generate_structured, parse_structured_response
 
 __all__ = [
@@ -38,6 +40,10 @@ __all__ = [
     "LLMUnavailableError",
     "OpenAILLMGateway",
     "OperationName",
+    "PromptDefinition",
+    "PromptRegistry",
+    "PromptTemplateError",
+    "RenderedPrompt",
     "create_llm_gateway",
     "generate_structured",
     "parse_structured_response",

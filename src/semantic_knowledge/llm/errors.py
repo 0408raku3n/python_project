@@ -23,3 +23,9 @@ class LLMConfigurationError(LLMError):
 
 class LLMInvalidResponseError(LLMError):
     code = "LLM_INVALID_RESPONSE"
+
+
+class PromptTemplateError(LLMConfigurationError):
+    """Неверный шаблон, манифест или набор переменных промпта."""
+
+    code = "PROMPT_TEMPLATE_ERROR"
