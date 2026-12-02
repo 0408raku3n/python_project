@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from string import Template
 from types import MappingProxyType
-from typing import Mapping, cast
+from typing import cast
 
 from jsonschema import Draft202012Validator, SchemaError
 
@@ -173,20 +174,33 @@ class PromptRegistry:
     @staticmethod
     def _validate_input_fields(operation: str, variables: Mapping[str, object]) -> None:
         for field in ("text", "source_ref", "question"):
-            if field in variables and (
-                not isinstance(variables[field], str) or not variables[field].strip()
-            ):
+            if field not in variables:
+                continue
+            value = variables[field]
+            if not isinstance(value, str) or not value.strip():
                 raise PromptTemplateError(f"Переменная {field} должна быть непустой строкой")
         if operation == "answer.generate" and not isinstance(variables["context"], Mapping):
             raise PromptTemplateError("Контекст подграфа должен быть JSON-объектом")
         if operation == "changes.explain":
-            for field in ("base_revision", "saved_revision"):
-                value = variables[field]
-                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                    raise PromptTemplateError(
-                        f"Переменная {field} должна быть целым неотрицательным"
-                    )
-            if variables["saved_revision"] < variables["base_revision"]:
+            base_revision = variables["base_revision"]
+            saved_revision = variables["saved_revision"]
+            if (
+                isinstance(base_revision, bool)
+                or not isinstance(base_revision, int)
+                or base_revision < 0
+            ):
+                raise PromptTemplateError(
+                    "Переменная base_revision должна быть целым неотрицательным"
+                )
+            if (
+                isinstance(saved_revision, bool)
+                or not isinstance(saved_revision, int)
+                or saved_revision < 0
+            ):
+                raise PromptTemplateError(
+                    "Переменная saved_revision должна быть целым неотрицательным"
+                )
+            if saved_revision < base_revision:
                 raise PromptTemplateError("saved_revision не может быть меньше base_revision")
             if not isinstance(variables["applied_changes"], list):
                 raise PromptTemplateError("applied_changes должен быть JSON-массивом")
