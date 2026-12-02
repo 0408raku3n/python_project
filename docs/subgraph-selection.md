@@ -4,7 +4,7 @@
 
 Документ описывает детерминированный алгоритм поиска части семантической модели для ответа на вопрос или запроса на обновление. Алгоритм не использует LLM и проверяется на заранее известных графах.
 
-Формат хранения и идентификаторы определены в [dot-storage.md](dot-storage.md), изменения графа — в [graph-patches.md](graph-patches.md), место компонента в системе — в [architecture.md](architecture.md). Спецификация семантической модели ещё не написана, поэтому типы сущностей и дополнительные текстовые атрибуты предварительны: сейчас в DOT гарантированно существует только `label`. До появления `docs/semantic-model.md` фильтр по типам считается неприменимым, а поиск идёт по названиям.
+Формат хранения и идентификаторы определены в [dot-storage.md](dot-storage.md), изменения графа — в [graph-patches.md](graph-patches.md), семантические типы и атрибуты — в [semantic-model.md](semantic-model.md), место компонента в системе — в [architecture.md](architecture.md). Поиск идёт по `name`, типам узлов и явным `keywords` запроса. Алиасы узлов будут добавлены отдельным коммитом 26.1; до этого они не участвуют в поиске.
 
 ## Термины
 
@@ -39,7 +39,7 @@ class NodeMatch:
 class SubgraphQuery:
     text: str
     intent: IntentCategory          # QUESTION или UPDATE; влияет только на политику вызывающего кода
-    entity_types: frozenset[str] = frozenset()
+    entity_types: frozenset[NodeType] = frozenset()
     keywords: tuple[str, ...] = ()
     limits: SubgraphLimits = SubgraphLimits()
 
@@ -83,20 +83,20 @@ class SubgraphSelection:
 
 ## Оценка узлов
 
-Баллы начисляются за совпадение с названием (`label`) и, если спецификация модели добавит текстовые атрибуты, с поддерживаемыми ключевыми словами. Значения сравниваются после той же нормализации. В MVP начальные узлы выбираются только по узлам: названия связей не порождают начальный узел, иначе запрос «работает» необоснованно расширял бы контекст.
+Баллы начисляются за совпадение с названием (`name`) и явными ключевыми словами запроса. Значения сравниваются после той же нормализации. Алиасы узлов будут учитываться в коммите 26.1. В MVP начальные узлы выбираются только по узлам: названия связей не порождают начальный узел, иначе запрос «работает» необоснованно расширял бы контекст.
 
 | Признак | Баллы |
 |---|---:|
-| Нормализованное `label` целиком равно термину или фразе | 100 |
-| `label` содержит фразу или термин как подстроку | 60 |
-| Токен `label` точно равен термину | 40 |
-| Токен `label` начинается с термина либо термин начинается с токена, при длине не менее 4 символов | 20 |
+| Нормализованное `name` целиком равно термину или фразе | 100 |
+| `name` содержит фразу или термин как подстроку (кроме случая точного токена) | 60 |
+| Токен `name` точно равен термину | 40 |
+| Токен `name` начинается с термина либо термин начинается с токена, при длине не менее 4 символов | 20 |
 | Совпадение с ключевым словом из `keywords` | 20 за термин, не более 40 |
-| Совпадение с дополнительным текстовым атрибутом (после расширения модели) | 10 |
+| Совпадение с дополнительным текстовым атрибутом (зарезервировано, в текущей версии не используется) | — |
 
 Баллы за разные термины суммируются, итог ограничивается 120. Для одного термина берётся лучший признак, а не сумма всех. Совпадение названий чувствительно к Unicode-нормализации, но не к регистру.
 
-Если задан `entity_types`, узел участвует в поиске только при совпадении типа. Узел без известного типа при непустом фильтре исключается. До появления типов в DOT фильтр должен быть пустым; иначе результат предсказуемо пуст, а не подменяется догадками.
+Если задан `entity_types`, узел участвует в поиске только при совпадении `SemanticNode.type`. Неизвестный тип в фильтре отклоняется при создании запроса; неподходящие типы узлов не подменяются догадками.
 
 ## Выбор начальных узлов и неоднозначность
 
@@ -138,6 +138,25 @@ class SubgraphSelection:
 
 При пустом результате запрещено автоматически возвращать весь граф или отдельный узел «по умолчанию». Запасной вариант — явное сообщение пользователю и предложение уточнить запрос.
 
+## Контекст для LLM
+
+`SubgraphSelection.to_llm_context()` (и свойство `SubgraphSelection.context`) сериализует только выбранный подграф в компактный JSON-совместимый словарь:
+
+```json
+{
+  "schema_version": "1",
+  "revision": 12,
+  "nodes": [
+    {"id": "person_1", "name": "Анна", "type": "person", "description": "..."}
+  ],
+  "edges": [
+    {"id": "edge_1", "source_node_id": "person_1", "target_node_id": "team_1", "relation": "works_at", "evidence": "..."}
+  ]
+}
+```
+
+Пустые необязательные поля (`description`, `value_kind`, `value`, `evidence`, `source_ref`, `confidence`) не включаются. Служебные поля выбора (`matches`, `ambiguous`, `candidates`, `truncated`) в контекст не попадают: политику уточнения применяет вызывающий слой. В контекст включаются только узлы и связи выбранного подграфа; полный граф туда не передаётся.
+
 ## Детерминизм и сложность
 
 Алгоритм не использует случайность, время и порядок обхода словаря. Все сортировки имеют полный ключ, включая ID. Сложность — `O((V + E) log V)` в худшем случае без учёта бюджета; на практике обход ограничен `depth`, `max_nodes` и `max_edges`, поэтому стоимость зависит от размера результата, а не только от графа.
@@ -150,12 +169,14 @@ def select(graph: SemanticGraph, query: SubgraphQuery) -> SubgraphSelection:
     if not graph.nodes:
         return empty_selection(EMPTY_GRAPH, query)
 
-    terms = normalize_terms(query.text, query.keywords)
+    terms = normalize_query_terms(query.text)
+    keyword_terms = normalize_keywords(query.keywords)
+    all_terms = merge_terms(terms, keyword_terms)
     scored = []
     for node in graph.nodes:
         if query.entity_types and node.type not in query.entity_types:
             continue
-        score, reasons = score_node(node, terms)
+        score, reasons = score_node(node, terms, keyword_terms)
         if score >= query.limits.min_score:
             scored.append(NodeMatch(node.id, score, reasons))
 
@@ -163,11 +184,13 @@ def select(graph: SemanticGraph, query: SubgraphQuery) -> SubgraphSelection:
     seeds = scored[: query.limits.max_seeds]
     ambiguous, candidates = detect_ambiguity(scored, seeds)
     if not seeds:
-        return empty_selection(NO_MATCH, query, terms=terms)
+        return empty_selection(NO_MATCH, query, terms=all_terms)
 
     selected_nodes = {m.node_id: graph.node(m.node_id) for m in seeds}
     selected_edges = {}
     queue = deque((m.node_id, 0) for m in seeds)
+    if query.limits.depth == 0:
+        queue.clear()  # только начальные узлы, без связей
     truncated = False
 
     while queue:
@@ -211,7 +234,7 @@ def select(graph: SemanticGraph, query: SubgraphQuery) -> SubgraphSelection:
         ambiguous=ambiguous,
         candidates=tuple(candidates),
         truncated=truncated,
-        terms=terms,
+        terms=all_terms,
     )
 ```
 
@@ -241,7 +264,7 @@ def select(graph: SemanticGraph, query: SubgraphQuery) -> SubgraphSelection:
 
 Граф содержит `person_1` («Анна Иванова») и `person_2` («Анна Петрова»). Запрос: `Анна`.
 
-Оба узла получают 100 баллов, `ambiguous = true`, `candidates` содержит оба. Для `QUESTION` оба попадают в контекст; для `UPDATE` прикладной слой запрашивает уточнение.
+Оба узла получают по 40 баллов за точный токен `анна`, `ambiguous = true`, `candidates` содержит оба. Для `QUESTION` оба попадают в контекст; для `UPDATE` прикладной слой запрашивает уточнение.
 
 ### Ограничение бюджета
 
@@ -300,7 +323,6 @@ class NodeRanker(Protocol):
 
 ## Открытые вопросы
 
-- Типы сущностей и дополнительные текстовые атрибуты — после `docs/semantic-model.md`.
 - Категории намерений и политика уточнения — после `docs/intent-classification.md`.
 - Точные значения лимитов по умолчанию — после замеров на реальных моделях.
 - Формат конфигурации лимитов — после `docs/user-scenarios.md`.
