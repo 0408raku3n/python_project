@@ -126,7 +126,7 @@ class OpenAILLMGateway:
         try:
             data = response.json()
             if not isinstance(data, dict):
-                raise ValueError("not an object")
+                raise TypeError("not an object")
             choices = data["choices"]
             if not isinstance(choices, list) or len(choices) != 1:
                 raise ValueError("missing or ambiguous choices")
@@ -140,7 +140,7 @@ class OpenAILLMGateway:
                 raise ValueError("invalid finish reason")
             usage = data.get("usage") or {}
             if not isinstance(usage, dict):
-                raise ValueError("invalid usage")
+                raise TypeError("invalid usage")
             input_tokens = _token_count(usage.get("prompt_tokens"))
             output_tokens = _token_count(usage.get("completion_tokens"))
         except (ValueError, TypeError, KeyError, IndexError) as exc:
