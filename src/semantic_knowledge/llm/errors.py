@@ -29,3 +29,9 @@ class PromptTemplateError(LLMConfigurationError):
     """Неверный шаблон, манифест или набор переменных промпта."""
 
     code = "PROMPT_TEMPLATE_ERROR"
+
+
+class ExtractionInvalidError(LLMInvalidResponseError):
+    """Ответ извлечения нарушает контракт или ограничения источника."""
+
+    code = "EXTRACTION_INVALID"

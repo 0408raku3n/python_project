@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["pydantic>=2", "pydot>=3", "typer>=0.12", "httpx>=0.27", "jsonschema>=4.18"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.9", "mypy>=1.10", "types-jsonschema>=4.26"]
+dev = ["pytest>=8", "ruff>=0.9", "mypy>=1.10"]
 
 [project.scripts]
 semantic-knowledge = "semantic_knowledge.cli.main:app"
@@ -19,7 +19,7 @@ semantic-knowledge = "semantic_knowledge.cli.main:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"semantic_knowledge.llm" = ["prompts/manifest.json", "prompts/*.txt"]
+"semantic_knowledge.llm" = ["prompts/manifest.json", "prompts/*.txt", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

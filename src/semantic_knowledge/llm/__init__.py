@@ -2,6 +2,7 @@
 
 from .config import LLMSettings, create_llm_gateway
 from .errors import (
+    ExtractionInvalidError,
     LLMConfigurationError,
     LLMError,
     LLMInvalidResponseError,
@@ -21,10 +22,12 @@ from .gateway import (
 )
 from .openai_gateway import OpenAILLMGateway
 from .prompt_registry import PromptDefinition, PromptRegistry, RenderedPrompt
+from .semantic_extractor import SemanticExtractor
 from .structured import generate_structured, parse_structured_response
 
 __all__ = [
     "ExpectedLLMCall",
+    "ExtractionInvalidError",
     "FakeLLMGateway",
     "GenerationParams",
     "LLMConfigurationError",
@@ -44,6 +47,7 @@ __all__ = [
     "PromptRegistry",
     "PromptTemplateError",
     "RenderedPrompt",
+    "SemanticExtractor",
     "create_llm_gateway",
     "generate_structured",
     "parse_structured_response",
