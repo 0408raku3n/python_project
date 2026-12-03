@@ -428,6 +428,7 @@ class ExtractedRelation:
     relation: str
     evidence: str
     confidence: float | None = None
+    source_ref: str | None = None
 
     def __post_init__(self) -> None:
         _require_non_empty_text(self.local_id, "local_id")
@@ -435,6 +436,9 @@ class ExtractedRelation:
         _require_non_empty_text(self.target_local_id, "target_local_id")
         validate_relation(self.relation)
         _require_non_empty_text(self.evidence, "evidence")
+
+        if self.source_ref is not None:
+            _require_non_empty_text(self.source_ref, "source_ref")
 
         if self.confidence is not None:
             object.__setattr__(self, "confidence", _validate_confidence(self.confidence))
@@ -448,9 +452,12 @@ class ExtractionResult:
     relations: tuple[ExtractedRelation, ...] = ()
     warnings: tuple[str, ...] = ()
     contract_version: str = LLM_CONTRACT_VERSION
+    source_ref: str | None = None
 
     def __post_init__(self) -> None:
         _validate_contract_version(self.contract_version)
+        if self.source_ref is not None:
+            _require_non_empty_text(self.source_ref, "source_ref")
         entities = _as_tuple(self.entities, ExtractedEntity, "entities")
         relations = _as_tuple(self.relations, ExtractedRelation, "relations")
         warnings = _as_tuple(self.warnings, str, "warnings")

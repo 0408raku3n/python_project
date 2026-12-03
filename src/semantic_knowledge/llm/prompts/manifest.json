@@ -9,7 +9,7 @@
       "static_payload": {"mode": "automatic"}
     },
     "knowledge.extract": {
-      "version": "1",
+      "version": "2",
       "system_file": "knowledge-extract.system.txt",
       "user_file": "knowledge-extract.user.txt",
       "required_variables": ["source_ref", "text"]
