@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from decimal import Decimal
 
@@ -112,6 +113,20 @@ def _fields(attrs: dict[str, str], required: set[str], optional: set[str]) -> No
         )
 
 
+def _parse_aliases(raw: str | None) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    try:
+        decoded = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise DotCodecError(
+            "INVALID_ATTRIBUTE: aliases должен быть JSON-массивом строк"
+        ) from error
+    if not isinstance(decoded, list) or any(not isinstance(item, str) for item in decoded):
+        raise DotCodecError("INVALID_ATTRIBUTE: aliases должен быть JSON-массивом строк")
+    return tuple(decoded)
+
+
 def _check_graph(nodes: list[SemanticNode], edges: list[SemanticEdge]) -> None:
     node_ids = [n.id for n in nodes]
     edge_ids = [e.id for e in edges]
@@ -170,7 +185,11 @@ class DotCodec:
                         )
                     else:
                         attrs = reader.attrs()
-                        _fields(attrs, {"label", "type"}, {"description", "value_kind", "value"})
+                        _fields(
+                            attrs,
+                            {"label", "type"},
+                            {"description", "value_kind", "value", "aliases"},
+                        )
                         kind = ValueKind(attrs["value_kind"]) if "value_kind" in attrs else None
                         nodes.append(
                             SemanticNode(
@@ -180,6 +199,7 @@ class DotCodec:
                                 description=attrs.get("description"),
                                 value_kind=kind,
                                 value=attrs.get("value"),
+                                aliases=_parse_aliases(attrs.get("aliases")),
                             )
                         )
                 if reader.index < len(reader.tokens) and reader.tokens[reader.index] == ";":
@@ -231,6 +251,12 @@ class DotCodec:
                 attrs["value_kind"] = node.value_kind.value
             if node.value is not None:
                 attrs["value"] = node.value
+            if node.aliases:
+                attrs["aliases"] = json.dumps(
+                    list(node.aliases),
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
             lines.append(f"  {_quote(node.id)} [{attributes(attrs)}];")
         for edge in sorted(graph.edges, key=lambda e: (e.source_node_id, e.target_node_id, e.id)):
             attrs = {"id": edge.id, "label": edge.relation}

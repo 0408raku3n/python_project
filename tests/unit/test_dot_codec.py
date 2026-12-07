@@ -16,7 +16,11 @@ from semantic_knowledge.storage.dot_codec import DotCodec, DotCodecError
 
 def test_examples_round_trip() -> None:
     codec = DotCodec()
-    for filename in ("examples/dot/valid.dot", "examples/example-model.dot"):
+    for filename in (
+        "examples/dot/valid.dot",
+        "examples/dot/aliases.dot",
+        "examples/example-model.dot",
+    ):
         graph = codec.parse(Path(filename).read_text(encoding="utf-8"))
         assert codec.parse(codec.serialize(graph)) == graph
 
@@ -91,6 +95,51 @@ def test_all_metadata_round_trip() -> None:
     )
     graph = SemanticGraph(revision=3, nodes=(node,), edges=(edge,))
     assert codec.parse(codec.serialize(graph)) == graph
+
+
+def test_aliases_round_trip_with_unicode_quotes_and_backslashes() -> None:
+    codec = DotCodec()
+    node = SemanticNode(
+        id="a",
+        name="Анна",
+        type=NodeType.PERSON,
+        aliases=('Аня "младшая"', "C:\\docs\\anna", "строка\nперенос", "ﬁ"),
+    )
+    graph = SemanticGraph(nodes=(node,))
+
+    text = codec.serialize(graph)
+
+    assert 'aliases="[\\"Аня ' in text
+    assert ", " not in text.split("aliases=", maxsplit=1)[1].split("]", maxsplit=1)[0]
+    assert codec.parse(text) == graph
+    assert codec.serialize(codec.parse(text)) == text
+
+
+def test_dot_without_aliases_returns_empty_tuple() -> None:
+    graph = DotCodec().parse(
+        Path("examples/dot/valid.dot").read_text(encoding="utf-8")
+    )
+
+    assert all(node.aliases == () for node in graph.nodes)
+
+
+def _dot_with_alias_json(raw_json: str) -> str:
+    encoded = raw_json.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return (
+        'digraph "semantic_graph" { '
+        'graph [revision="0", schema_version="1"]; '
+        f'"a" [label="A", type="concept", aliases="{encoded}"]; '
+        "}"
+    )
+
+
+@pytest.mark.parametrize(
+    "raw_json",
+    ["not json", "{}", "[1]", '["A","A"]', '["A"]', '[""]', '[" "]'],
+)
+def test_invalid_alias_attribute_is_rejected(raw_json: str) -> None:
+    with pytest.raises(DotCodecError, match="INVALID_ATTRIBUTE"):
+        DotCodec().parse(_dot_with_alias_json(raw_json))
 
 
 def test_pydot_exception_is_wrapped(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -147,14 +147,17 @@ class GraphValidator:
                     description=node.description,
                     value_kind=node.value_kind,
                     value=node.value,
+                    aliases=node.aliases,
                 )
             except (TypeError, ValueError) as error:
+                message = str(error)
                 diagnostics.append(
                     GraphDiagnostic(
                         code=GraphDiagnosticCode.INVALID_ATTRIBUTE,
-                        message=str(error),
+                        message=message,
                         object_kind=GraphObjectKind.NODE,
                         object_id=node.id if isinstance(node.id, str) else None,
+                        field="aliases" if "alias" in message else None,
                     )
                 )
 

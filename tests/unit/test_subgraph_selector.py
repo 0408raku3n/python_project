@@ -31,6 +31,7 @@ def make_node(
     description: str | None = None,
     value_kind: ValueKind | None = None,
     value: str | None = None,
+    aliases: tuple[str, ...] = (),
 ) -> SemanticNode:
     return SemanticNode(
         id=node_id,
@@ -39,6 +40,7 @@ def make_node(
         description=description,
         value_kind=value_kind,
         value=value,
+        aliases=aliases,
     )
 
 
@@ -130,6 +132,89 @@ def test_exact_name_match_gets_100_points() -> None:
     assert selection.matches[0].node_id == "person_1"
     assert selection.matches[0].score == 100
     assert selection.matches[0].reasons == ("label:exact:анна",)
+
+
+def test_exact_alias_match_gets_100_points() -> None:
+    graph = SemanticGraph(
+        nodes=(make_node("person_1", "Анна Смирнова", aliases=("Аня",)),)
+    )
+
+    selection = SubgraphSelector().select(graph, make_query("Аня"))
+
+    assert selection.matches[0].node_id == "person_1"
+    assert selection.matches[0].score == 100
+    assert selection.matches[0].reasons == ("alias:exact:аня",)
+
+
+@pytest.mark.parametrize(
+    ("alias", "query", "score", "reason"),
+    [
+        ("Анна Ивановна", "Ивановна", 40, "alias:token:ивановна"),
+        ("Анна Ивановна", "Иванов", 60, "alias:substring:иванов"),
+        ("Аннушка", "Аннушками", 20, "alias:prefix:аннушками"),
+    ],
+)
+def test_alias_scoring_uses_name_features(
+    alias: str,
+    query: str,
+    score: int,
+    reason: str,
+) -> None:
+    graph = SemanticGraph(
+        nodes=(make_node("person_1", "Анна Смирнова", aliases=(alias,)),)
+    )
+
+    selection = SubgraphSelector().select(graph, make_query(query))
+
+    assert selection.matches[0].score == score
+    assert selection.matches[0].reasons == (reason,)
+
+
+def test_best_feature_for_one_term_is_used_once() -> None:
+    graph = SemanticGraph(
+        nodes=(make_node("person_1", "Анна", aliases=("Анна Ивановна",)),)
+    )
+
+    selection = SubgraphSelector().select(graph, make_query("Анна"))
+
+    assert selection.matches[0].score == 100
+    assert selection.matches[0].reasons == ("label:exact:анна",)
+
+
+def test_alias_keyword_can_create_seed() -> None:
+    graph = SemanticGraph(
+        nodes=(
+            make_node(
+                "organization_1",
+                "Компания Север",
+                NodeType.ORGANIZATION,
+                aliases=("Север",),
+            ),
+        )
+    )
+
+    selection = SubgraphSelector().select(
+        graph,
+        SubgraphQuery(text="", intent=IntentCategory.UPDATE, keywords=("север",)),
+    )
+
+    assert selection.matches[0].node_id == "organization_1"
+    assert selection.matches[0].score == 20
+    assert selection.matches[0].reasons == ("keyword:север",)
+
+
+def test_alias_shared_by_multiple_nodes_is_ambiguous() -> None:
+    graph = SemanticGraph(
+        nodes=(
+            make_node("person_1", "Анна", aliases=("Аня",)),
+            make_node("person_2", "Борис", aliases=("Аня",)),
+        )
+    )
+
+    selection = SubgraphSelector().select(graph, make_query("Аня"))
+
+    assert selection.ambiguous
+    assert [match.node_id for match in selection.matches] == ["person_1", "person_2"]
 
 
 def test_quoted_phrase_match_gets_100_points() -> None:
@@ -518,6 +603,22 @@ def test_context_contains_only_selected_subgraph() -> None:
     assert [node["id"] for node in context["nodes"]] == ["a", "b"]
     assert [edge["id"] for edge in context["edges"]] == ["e1"]
     assert selection.context == context
+
+
+def test_context_includes_only_nonempty_aliases() -> None:
+    graph = SemanticGraph(
+        nodes=(
+            make_node("a", "Анна", aliases=("Аня", "Аннушка")),
+            make_node("b", "Борис"),
+        ),
+        edges=(make_edge("e1", "a", "b"),),
+    )
+
+    context = SubgraphSelector().select(graph, make_query("Анна")).to_llm_context()
+    nodes = {node["id"]: node for node in context["nodes"]}
+
+    assert nodes["a"]["aliases"] == ["Аня", "Аннушка"]
+    assert "aliases" not in nodes["b"]
 
 
 def test_context_omits_empty_optional_fields() -> None:

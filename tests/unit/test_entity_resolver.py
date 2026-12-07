@@ -26,8 +26,10 @@ def make_node(
     node_id: str,
     name: str,
     node_type: NodeType = NodeType.PERSON,
+    *,
+    aliases: tuple[str, ...] = (),
 ) -> SemanticNode:
-    return SemanticNode(id=node_id, name=name, type=node_type)
+    return SemanticNode(id=node_id, name=name, type=node_type, aliases=aliases)
 
 
 def make_entity(
@@ -35,12 +37,15 @@ def make_entity(
     name: str = "Анна Смирнова",
     node_type: NodeType = NodeType.PERSON,
     mention: str | None = None,
+    *,
+    aliases: tuple[str, ...] = (),
 ) -> ExtractedEntity:
     return ExtractedEntity(
         local_id=local_id,
         name=name,
         type=node_type,
         mention=mention if mention is not None else name,
+        aliases=aliases,
     )
 
 
@@ -71,6 +76,89 @@ def test_existing_entity_is_matched_by_normalized_name_and_type() -> None:
     assert resolution.ambiguities == ()
     assert not resolution.has_ambiguities
     assert resolution.resolved_ids == {"e1": "person_1"}
+
+
+def test_existing_entity_is_matched_by_alias() -> None:
+    graph = SemanticGraph(
+        nodes=(make_node("person_1", "Анна Смирнова", aliases=("Аня",)),)
+    )
+    extraction = make_extraction(make_entity(name="Аня"))
+
+    resolution = EntityResolver().resolve(graph, extraction)
+
+    assert resolution.matches[0].status is ResolutionStatus.EXISTING
+    assert resolution.matches[0].node_id == "person_1"
+
+
+def test_extracted_alias_can_match_existing_primary_name() -> None:
+    graph = SemanticGraph(nodes=(make_node("person_1", "Анна"),))
+    extraction = make_extraction(
+        make_entity(name="Анна Смирнова", aliases=("Анна",))
+    )
+
+    resolution = EntityResolver().resolve(graph, extraction)
+
+    assert resolution.resolved_ids == {"e1": "person_1"}
+
+
+def test_alias_matching_multiple_nodes_is_ambiguous() -> None:
+    graph = SemanticGraph(
+        nodes=(
+            make_node("person_1", "Анна", aliases=("Аня",)),
+            make_node("person_2", "Борис", aliases=("Аня",)),
+        )
+    )
+    extraction = make_extraction(make_entity(name="Аня"))
+
+    resolution = EntityResolver().resolve(graph, extraction)
+
+    match = resolution.matches[0]
+    assert match.status is ResolutionStatus.AMBIGUOUS
+    assert match.candidates == ("person_1", "person_2")
+    assert resolution.resolved_ids == {}
+
+
+def test_name_and_alias_pointing_to_different_nodes_are_ambiguous() -> None:
+    graph = SemanticGraph(
+        nodes=(
+            make_node("person_1", "Анна"),
+            make_node("person_2", "Мария", aliases=("Смирнова",)),
+        )
+    )
+    extraction = make_extraction(
+        make_entity(name="Анна", aliases=("Смирнова",))
+    )
+
+    resolution = EntityResolver().resolve(graph, extraction)
+
+    assert resolution.matches[0].status is ResolutionStatus.AMBIGUOUS
+    assert resolution.matches[0].candidates == ("person_1", "person_2")
+
+
+def test_alias_is_not_used_across_entity_types() -> None:
+    graph = SemanticGraph(
+        nodes=(make_node("organization_1", "Север", NodeType.ORGANIZATION, aliases=("Аня",)),)
+    )
+    extraction = make_extraction(make_entity(name="Аня", node_type=NodeType.PERSON))
+
+    resolution = EntityResolver().resolve(graph, extraction)
+
+    assert resolution.matches[0].status is ResolutionStatus.NEW
+    assert resolution.matches[0].node_id == "person_1"
+
+
+def test_duplicate_extracted_entities_with_same_aliases_share_new_id() -> None:
+    extraction = make_extraction(
+        make_entity("e1", "Анна", aliases=("Аня",)),
+        make_entity("e2", "  АННА ", aliases=("аня",)),
+    )
+
+    resolution = EntityResolver().resolve(SemanticGraph(), extraction)
+
+    assert resolution.resolved_ids == {
+        "e1": "person_1",
+        "e2": "person_1",
+    }
 
 
 def test_different_type_is_not_matched_by_name_only() -> None:

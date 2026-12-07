@@ -89,7 +89,7 @@ def test_registry_discovers_four_operations_and_input_contract() -> None:
     assert registry.operations == tuple(sorted(VARIABLES))
     for operation in registry.operations:
         definition = registry.get(operation)  # type: ignore[arg-type]
-        assert definition.version == ("2" if operation == "knowledge.extract" else "1")
+        assert definition.version == ("3" if operation == "knowledge.extract" else "1")
         assert definition.operation == operation
         assert set(definition.required_variables) == set(VARIABLES[operation])
         assert "\n" in definition.system_template
@@ -108,7 +108,7 @@ def test_request_matches_contract_and_fake_gateway_offline(
     )  # type: ignore[arg-type]
     assert isinstance(request, LLMRequest)
     assert request.operation == operation
-    assert request.prompt_version == ("2" if operation == "knowledge.extract" else "1")
+    assert request.prompt_version == ("3" if operation == "knowledge.extract" else "1")
     assert request.params == params()
     assert len(request.messages) == 2
     assert request.response_schema == schema

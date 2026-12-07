@@ -83,7 +83,7 @@ class SemanticExtractor:
 def _deduplicate(result: ExtractionResult, text: str, source_ref: str) -> ExtractionResult:
     """Объединять только однозначные повторы, сохраняя порядок и подтверждения."""
     entities: list[ExtractedEntity] = []
-    aliases: dict[str, str] = {}
+    local_id_map: dict[str, str] = {}
     seen_entities: dict[ExtractedEntity, str] = {}
     warnings = list(result.warnings)
     for entity in result.entities:
@@ -94,12 +94,12 @@ def _deduplicate(result: ExtractionResult, text: str, source_ref: str) -> Extrac
         position = text.find(entity.mention)
         unique_mention = text.find(entity.mention, position + 1) == -1
         if unique_mention and key in seen_entities:
-            aliases[entity.local_id] = seen_entities[key]
+            local_id_map[entity.local_id] = seen_entities[key]
             warnings.append("DUPLICATE_ENTITY: удалён повтор кандидата")
             continue
         if unique_mention:
             seen_entities[key] = entity.local_id
-        aliases[entity.local_id] = entity.local_id
+        local_id_map[entity.local_id] = entity.local_id
         entities.append(entity)
 
     relations: list[ExtractedRelation] = []
@@ -107,8 +107,8 @@ def _deduplicate(result: ExtractionResult, text: str, source_ref: str) -> Extrac
     for relation in result.relations:
         candidate = replace(
             relation,
-            source_local_id=aliases[relation.source_local_id],
-            target_local_id=aliases[relation.target_local_id],
+            source_local_id=local_id_map[relation.source_local_id],
+            target_local_id=local_id_map[relation.target_local_id],
             source_ref=source_ref,
         )
         # Различные цитаты оставляем как параллельные связи: модель v1
