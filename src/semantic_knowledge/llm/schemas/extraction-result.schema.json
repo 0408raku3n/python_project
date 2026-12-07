@@ -71,6 +71,15 @@
           "type": "string",
           "minLength": 1
         },
+        "aliases": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "value_kind": {
           "type": "string",
           "enum": [

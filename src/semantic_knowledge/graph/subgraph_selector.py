@@ -1,9 +1,9 @@
 """Детерминированный выбор релевантного подграфа.
 
 ``SubgraphSelector`` не использует LLM и не изменяет исходный граф. Он
-находит начальные узлы по названиям, типам и ключевым словам запроса, затем
-обходит окрестность в ширину с ограничениями по глубине и бюджету. Алиасы
-узлов будут добавлены отдельным коммитом 26.1.
+находит начальные узлы по названиям, алиасам, типам и ключевым словам
+запроса, затем обходит окрестность в ширину с ограничениями по глубине и
+бюджету.
 
 Результат содержит отдельный ``SemanticGraph`` для чтения, совпадения,
 признак неоднозначности и усечения, а также компактный JSON-контекст для
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import math
 import re
-import unicodedata
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -27,9 +26,9 @@ from semantic_knowledge.domain.models import (
     SemanticGraph,
     SemanticNode,
 )
+from semantic_knowledge.domain.normalization import normalize_text
 from semantic_knowledge.graph.validator import GraphValidator
 
-_WHITESPACE = re.compile(r"\s+")
 _QUERY_TOKEN = re.compile(
     r'"[^"]*"|«[^»]*»|“[^”]*”|„[^“]*“|\'[^\']*\'|\w+',
     re.UNICODE,
@@ -454,15 +453,6 @@ class SubgraphSelector:
         )
 
 
-def normalize_text(value: str) -> str:
-    """Нормализовать текст для поиска без изменения исходного представления."""
-
-    if not isinstance(value, str):
-        raise TypeError(f"текст должен быть строкой: {value!r}")
-    normalized = unicodedata.normalize("NFKC", value).casefold()
-    return _WHITESPACE.sub(" ", normalized).strip()
-
-
 def normalize_query_terms(text: str) -> tuple[str, ...]:
     """Выделить уникальные поисковые термины, сохранив порядок запроса."""
 
@@ -525,38 +515,50 @@ def _merge_terms(
     return tuple(merged)
 
 
+def _score_feature(feature: str, term: str, prefix: str) -> tuple[int, str | None]:
+    feature_tokens = tuple(_WORD.findall(feature))
+    if feature == term:
+        return 100, f"{prefix}:exact:{term}"
+    if " " in term and term in feature:
+        return 60, f"{prefix}:phrase:{term}"
+    if term in feature_tokens:
+        return 40, f"{prefix}:token:{term}"
+    if term in feature:
+        return 60, f"{prefix}:substring:{term}"
+    if len(term) >= 4 and any(
+        token.startswith(term) or term.startswith(token) for token in feature_tokens
+    ):
+        return 20, f"{prefix}:prefix:{term}"
+    return 0, None
+
+
 def _score_node(
     node: SemanticNode,
     terms: tuple[str, ...],
     keywords: tuple[str, ...],
 ) -> tuple[int, tuple[str, ...]]:
-    label = normalize_text(node.name)
-    label_tokens = tuple(_WORD.findall(label))
+    features = (
+        ("label", normalize_text(node.name)),
+        *(("alias", normalize_text(alias)) for alias in node.aliases),
+    )
     score = 0
     reasons: list[str] = []
 
     for term in terms:
-        if label == term:
-            score += 100
-            reasons.append(f"label:exact:{term}")
-        elif " " in term and term in label:
-            score += 60
-            reasons.append(f"label:phrase:{term}")
-        elif term in label_tokens:
-            score += 40
-            reasons.append(f"label:token:{term}")
-        elif term in label:
-            score += 60
-            reasons.append(f"label:substring:{term}")
-        elif len(term) >= 4 and any(
-            token.startswith(term) or term.startswith(token) for token in label_tokens
-        ):
-            score += 20
-            reasons.append(f"label:prefix:{term}")
+        best_score = 0
+        best_reason: str | None = None
+        for prefix, feature in features:
+            candidate_score, reason = _score_feature(feature, term, prefix)
+            if candidate_score > best_score:
+                best_score = candidate_score
+                best_reason = reason
+        if best_reason is not None:
+            score += best_score
+            reasons.append(best_reason)
 
     keyword_score = 0
     for keyword in keywords:
-        if keyword in label:
+        if any(keyword in feature for _prefix, feature in features):
             keyword_score += 20
             reasons.append(f"keyword:{keyword}")
     score += min(keyword_score, 40)
@@ -607,6 +609,8 @@ def _node_context(node: SemanticNode) -> dict[str, object]:
         "name": node.name,
         "type": node.type.value,
     }
+    if node.aliases:
+        payload["aliases"] = list(node.aliases)
     if node.description:
         payload["description"] = node.description
     if node.value_kind is not None:

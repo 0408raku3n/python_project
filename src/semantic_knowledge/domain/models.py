@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
+from .normalization import normalize_name
+
 NODE_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 RELATION_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 INTEGER_PATTERN = re.compile(r"^-?(0|[1-9][0-9]*)$")
@@ -211,6 +213,52 @@ def _as_tuple[T](values: Iterable[T], expected: type[T], field: str) -> tuple[T,
     return items
 
 
+MAX_ALIASES = 32
+
+
+def validate_aliases(
+    aliases: object,
+    *,
+    primary_name: str | None = None,
+) -> tuple[str, ...]:
+    """Проверить алиасы и вернуть неизменяемый кортеж.
+
+    Алиасы сохраняют исходное написание. Сравнение и проверка уникальности
+    выполняются по нормализованному значению. Алиас не может совпадать с
+    основным именем, если оно передано.
+    """
+
+    if isinstance(aliases, (str, bytes)) or not isinstance(aliases, Iterable):
+        raise TypeError("aliases должен быть коллекцией строк")
+    try:
+        items: tuple[object, ...] = tuple(aliases)
+    except TypeError as error:
+        raise TypeError("aliases должен быть коллекцией строк") from error
+
+    if len(items) > MAX_ALIASES:
+        raise ValueError(
+            f"aliases не может содержать больше {MAX_ALIASES} элементов: {len(items)}"
+        )
+
+    normalized_name = normalize_name(primary_name) if primary_name is not None else None
+    seen: set[str] = set()
+    validated: list[str] = []
+    for alias in items:
+        if not isinstance(alias, str):
+            raise TypeError(f"aliases может содержать только строки: {alias!r}")
+        if not alias.strip():
+            raise ValueError(f"alias должен быть непустой строкой: {alias!r}")
+        normalized_alias = normalize_name(alias)
+        if normalized_name is not None and normalized_alias == normalized_name:
+            raise ValueError(f"alias не может совпадать с name: {alias!r}")
+        if normalized_alias in seen:
+            raise ValueError(f"повтор alias после нормализации: {alias!r}")
+        seen.add(normalized_alias)
+        validated.append(alias)
+
+    return tuple(validated)
+
+
 @dataclass(frozen=True, slots=True)
 class SemanticNode:
     """Сущность или самостоятельное значение семантического графа."""
@@ -221,12 +269,14 @@ class SemanticNode:
     description: str | None = None
     value_kind: ValueKind | None = None
     value: str | None = None
+    aliases: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         validate_identifier(self.id, "id узла")
         _require_non_empty_text(self.name, "name")
         node_type = _coerce_node_type(self.type)
         object.__setattr__(self, "type", node_type)
+        object.__setattr__(self, "aliases", validate_aliases(self.aliases, primary_name=self.name))
         _optional_text(self.description, "description")
 
         if node_type is NodeType.VALUE:
@@ -393,12 +443,14 @@ class ExtractedEntity:
     description: str | None = None
     value_kind: ValueKind | None = None
     value: str | None = None
+    aliases: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _require_non_empty_text(self.local_id, "local_id")
         _require_non_empty_text(self.name, "name")
         node_type = _coerce_node_type(self.type)
         object.__setattr__(self, "type", node_type)
+        object.__setattr__(self, "aliases", validate_aliases(self.aliases, primary_name=self.name))
         _require_non_empty_text(self.mention, "mention")
 
         if self.description is not None:

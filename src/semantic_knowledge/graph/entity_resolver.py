@@ -6,21 +6,21 @@
 
 Правила сопоставления намеренно консервативны:
 
-* имена сравниваются после Unicode NFKC, ``casefold`` и нормализации пробелов;
+* имена и алиасы сравниваются после Unicode NFKC, ``casefold`` и нормализации
+  пробелов;
 * тип узла должен совпадать;
 * ровно один кандидат — существующая сущность;
 * несколько кандидатов — неоднозначность, автоматическое слияние запрещено;
 * при отсутствии кандидатов назначается новый ID с префиксом типа.
 
-Повторяющиеся сущности с одинаковыми нормализованным именем и типом в одном
-результате извлечения получают одно решение, чтобы не создавать два узла для
-одного кандидата.
+Алиасы — только поисковый признак. Совпадение по алиасу с несколькими узлами
+не выбирает один из них автоматически. Повторяющиеся сущности с одинаковыми
+нормализованными именем, алиасами и типом в одном результате извлечения
+получают одно решение, чтобы не создавать два узла для одного кандидата.
 """
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -32,8 +32,7 @@ from semantic_knowledge.domain.models import (
     NodeType,
     SemanticGraph,
 )
-
-_WHITESPACE = re.compile(r"\s+")
+from semantic_knowledge.domain.normalization import normalize_name
 
 
 class ResolutionStatus(StrEnum):
@@ -54,17 +53,11 @@ class EntityResolutionError(ValueError):
 
 
 def normalize_entity_name(value: str) -> str:
-    """Нормализовать имя для поиска совпадений.
-
-    NFKC приводит совместимые формы Unicode к каноническому виду, ``casefold``
-    делает сравнение регистронезависимым, а последовательности пробельных
-    символов схлопываются в один пробел.
-    """
+    """Нормализовать имя или алиас для поиска совпадений."""
 
     if not isinstance(value, str):
         raise TypeError(f"имя сущности должно быть строкой: {value!r}")
-    normalized = unicodedata.normalize("NFKC", value).casefold()
-    return _WHITESPACE.sub(" ", normalized).strip()
+    return normalize_name(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,14 +183,26 @@ class EntityResolver:
         id_counters = self._id_counters(graph)
         used_ids = {node.id for node in graph.nodes}
 
-        decisions: dict[tuple[NodeType, str], EntityMatch] = {}
+        decisions: dict[tuple[NodeType, str, tuple[str, ...]], EntityMatch] = {}
         matches: list[EntityMatch] = []
 
         for entity in entities:
-            key = (entity.type, normalize_entity_name(entity.name))
+            normalized_aliases = tuple(
+                normalize_entity_name(alias) for alias in entity.aliases
+            )
+            key = (
+                entity.type,
+                normalize_entity_name(entity.name),
+                normalized_aliases,
+            )
             decision = decisions.get(key)
             if decision is None:
-                candidates = tuple(sorted(nodes_by_key.get(key, set())))
+                candidate_ids: set[str] = set()
+                for feature in (entity.name, *entity.aliases):
+                    candidate_ids.update(
+                        nodes_by_key.get((entity.type, normalize_entity_name(feature)), set())
+                    )
+                candidates = tuple(sorted(candidate_ids))
                 if len(candidates) == 1:
                     decision = EntityMatch(
                         local_id=entity.local_id,
@@ -273,6 +278,7 @@ class EntityResolver:
                     description=entity.description,
                     value_kind=entity.value_kind,
                     value=entity.value,
+                    aliases=entity.aliases,
                 )
             except (TypeError, ValueError) as error:
                 raise EntityResolutionError(
@@ -292,8 +298,9 @@ class EntityResolver:
     ) -> dict[tuple[NodeType, str], set[str]]:
         index: dict[tuple[NodeType, str], set[str]] = {}
         for node in graph.nodes:
-            key = (node.type, normalize_entity_name(node.name))
-            index.setdefault(key, set()).add(node.id)
+            for feature in (node.name, *node.aliases):
+                key = (node.type, normalize_entity_name(feature))
+                index.setdefault(key, set()).add(node.id)
         return index
 
     @staticmethod

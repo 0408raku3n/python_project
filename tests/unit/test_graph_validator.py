@@ -163,6 +163,43 @@ def test_invalid_node_attributes_are_reported(
     assert expected_message in diagnostic.message
 
 
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        ("",),
+        ("   ",),
+        ("Аня", "аня"),
+        ("Узел A",),
+        tuple(f"alias_{index}" for index in range(33)),
+    ],
+)
+def test_invalid_aliases_are_reported(aliases: tuple[str, ...]) -> None:
+    node = make_node()
+    object.__setattr__(node, "aliases", aliases)
+    graph = SemanticGraph(nodes=(node,))
+
+    diagnostics = GraphValidator().validate(graph)
+
+    assert len(diagnostics) == 1
+    diagnostic = diagnostics[0]
+    assert diagnostic.code is GraphDiagnosticCode.INVALID_ATTRIBUTE
+    assert diagnostic.object_kind is GraphObjectKind.NODE
+    assert diagnostic.object_id == "a"
+    assert diagnostic.field == "aliases"
+    assert "alias" in diagnostic.message
+
+
+def test_valid_aliases_pass_validation() -> None:
+    node = SemanticNode(
+        id="a",
+        name="Узел A",
+        type=NodeType.PERSON,
+        aliases=("Узел Б", "A"),
+    )
+
+    assert GraphValidator().validate(SemanticGraph(nodes=(node,))) == []
+
+
 def test_invalid_value_node_is_reported() -> None:
     node = SemanticNode(
         id="v1",

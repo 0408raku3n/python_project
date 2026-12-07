@@ -21,12 +21,15 @@ from .models import (
     SemanticEdge,
     SemanticNode,
     ValueKind,
+    validate_aliases,
     validate_identifier,
 )
 
-type AttributeValue = str | int | float
+type AttributeValue = str | int | float | tuple[str, ...]
 
-NODE_ATTRIBUTE_NAMES = frozenset({"label", "type", "description", "value_kind", "value"})
+NODE_ATTRIBUTE_NAMES = frozenset(
+    {"label", "type", "description", "value_kind", "value", "aliases"}
+)
 EDGE_ATTRIBUTE_NAMES = frozenset({"label", "evidence", "source_ref", "confidence"})
 
 
@@ -72,6 +75,8 @@ def _validate_attribute_value(name: str, value: object) -> AttributeValue:
         return value
     if name == "confidence":
         return _validate_confidence(value)
+    if name == "aliases":
+        return validate_aliases(value)
     if name in {"description", "evidence", "source_ref", "value"}:
         if not isinstance(value, str):
             raise TypeError(f"{name} должен быть строкой: {value!r}")
@@ -109,11 +114,13 @@ class AddNode:
     description: str | None = None
     value_kind: ValueKind | None = None
     value: str | None = None
+    aliases: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         node = self.to_node()
         object.__setattr__(self, "type", node.type)
         object.__setattr__(self, "value_kind", node.value_kind)
+        object.__setattr__(self, "aliases", node.aliases)
 
     def to_node(self) -> SemanticNode:
         """Собрать доменный узел и проверить его поля."""
@@ -125,6 +132,7 @@ class AddNode:
             description=self.description,
             value_kind=self.value_kind,
             value=self.value,
+            aliases=self.aliases,
         )
 
 

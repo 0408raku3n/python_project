@@ -1,0 +1,6 @@
+digraph "semantic_graph" {
+  graph [revision="0", schema_version="1"];
+  "organization_1" [aliases="[\"Север\"]", label="Компания «Север»", type="organization"];
+  "person_1" [aliases="[\"Аня\",\"Аннушка\"]", label="Анна Смирнова", type="person"];
+  "person_1" -> "organization_1" [id="edge_1", label="works_at"];
+}

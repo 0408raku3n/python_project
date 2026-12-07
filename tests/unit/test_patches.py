@@ -27,6 +27,32 @@ def test_add_node_builds_domain_node() -> None:
     assert operation.to_node().type is NodeType.PERSON
 
 
+def test_add_node_supports_aliases() -> None:
+    operation = AddNode(
+        id="person_1",
+        label="Анна Смирнова",
+        type="person",
+        aliases=["Аня", "Аннушка"],
+    )
+
+    assert operation.aliases == ("Аня", "Аннушка")
+    assert operation.to_node().aliases == ("Аня", "Аннушка")
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [["Анна Смирнова"], ["Аня", "аня"], [""], ["Аня", 1], "Аня"],
+)
+def test_add_node_rejects_invalid_aliases(aliases: object) -> None:
+    with pytest.raises((TypeError, ValueError), match="alias"):
+        AddNode(
+            id="person_1",
+            label="Анна Смирнова",
+            type="person",
+            aliases=aliases,  # type: ignore[arg-type]
+        )
+
+
 def test_add_value_node_requires_value_fields() -> None:
     operation = AddNode(
         id="value_1",
@@ -62,6 +88,22 @@ def test_update_node_accepts_known_attributes() -> None:
 
     assert operation.op == "update_node"
     assert operation.attributes["label"] == "Анна Петрова"
+    assert "aliases" not in operation.attributes
+
+
+def test_update_node_replaces_aliases_with_immutable_tuple() -> None:
+    operation = UpdateNode(
+        id="person_1",
+        attributes={"aliases": ["Аня", "Аннушка"]},
+    )
+
+    assert operation.attributes["aliases"] == ("Аня", "Аннушка")
+
+
+def test_update_node_accepts_empty_alias_list_to_clear_aliases() -> None:
+    operation = UpdateNode(id="person_1", attributes={"aliases": []})
+
+    assert operation.attributes["aliases"] == ()
 
 
 @pytest.mark.parametrize(
@@ -78,6 +120,18 @@ def test_update_node_accepts_known_attributes() -> None:
 def test_update_node_rejects_invalid_attributes(attributes: dict[str, object]) -> None:
     with pytest.raises(ValueError):
         UpdateNode(id="person_1", attributes=attributes)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [[""], ["Аня", "АНЯ"], [1], "Аня", [f"alias_{index}" for index in range(33)]],
+)
+def test_update_node_rejects_invalid_aliases(aliases: object) -> None:
+    with pytest.raises((TypeError, ValueError), match="alias"):
+        UpdateNode(
+            id="person_1",
+            attributes={"aliases": aliases},  # type: ignore[dict-item]
+        )
 
 
 def test_update_node_attributes_are_immutable() -> None:

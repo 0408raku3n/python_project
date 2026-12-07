@@ -85,7 +85,7 @@ def test_contract_example_through_real_registry() -> None:
     assert all(r.source_ref == SOURCE and r.evidence in text for r in result.relations)
     request, = gateway.calls
     assert request.params == PARAMS
-    assert request.prompt_version == "2"
+    assert request.prompt_version == "3"
     assert request.response_schema == json.loads(
         (ROOT / "docs/llm/schemas/extraction-result.schema.json").read_text(encoding="utf-8")
     )
@@ -94,6 +94,26 @@ def test_contract_example_through_real_registry() -> None:
     assert json.loads(request.messages[1].content.splitlines()[-1]) == {
         "source_ref": SOURCE, "text": text,
     }
+    gateway.assert_all_consumed()
+
+
+def test_aliases_are_accepted_and_preserved() -> None:
+    data = payload()
+    data["entities"][0]["aliases"] = ["Аня"]
+    extractor, gateway = prepare(data)
+
+    result = extractor.extract(TEXT + " Аня", source_ref=SOURCE)
+
+    assert result.entities[0].aliases == ("Аня",)
+    gateway.assert_all_consumed()
+
+
+def test_response_without_aliases_remains_valid() -> None:
+    extractor, gateway = prepare(payload())
+
+    result = extractor.extract(TEXT, source_ref=SOURCE)
+
+    assert result.entities[0].aliases == ()
     gateway.assert_all_consumed()
 
 
@@ -222,6 +242,9 @@ def test_schema_rejects_invalid_envelope(field: str, value: Any) -> None:
     ("type", "unknown"), ("name", " "), ("mention", "not present"),
     ("mention", " "), ("value_kind", "year"), ("source_ref", "forged"),
     ("local_id", " "), ("description", None), ("description", " "),
+    ("aliases", [" "]), ("aliases", [1]), ("aliases", ["Анна"]),
+    ("aliases", ["Аня", "аня"]),
+    ("aliases", [f"alias_{index}" for index in range(33)]),
 ])
 def test_rejects_invalid_entity(field: str, value: Any) -> None:
     data = payload()

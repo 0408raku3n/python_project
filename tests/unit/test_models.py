@@ -7,6 +7,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from semantic_knowledge.domain.models import (
+    ExtractedEntity,
     NodeType,
     SemanticEdge,
     SemanticGraph,
@@ -39,6 +40,65 @@ def test_node_accepts_valid_fields() -> None:
     assert node.type is NodeType.PERSON
     assert node.value_kind is None
     assert node.value is None
+    assert node.aliases == ()
+
+
+def test_node_accepts_aliases_and_preserves_spelling() -> None:
+    node = SemanticNode(
+        id="person_1",
+        name="Анна Смирнова",
+        type=NodeType.PERSON,
+        aliases=["Аня", "Аннушка"],
+    )
+
+    assert node.aliases == ("Аня", "Аннушка")
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        [""],
+        ["   "],
+        ["Аня", "аня"],
+        ["Анна Смирнова"],
+        [" Анна   Смирнова "],
+        [1],
+        "Аня",
+        [f"alias_{index}" for index in range(33)],
+    ],
+)
+def test_node_rejects_invalid_aliases(aliases: object) -> None:
+    with pytest.raises((TypeError, ValueError), match="alias"):
+        SemanticNode(
+            id="person_1",
+            name="Анна Смирнова",
+            type=NodeType.PERSON,
+            aliases=aliases,  # type: ignore[arg-type]
+        )
+
+
+def test_extracted_entity_accepts_aliases() -> None:
+    entity = ExtractedEntity(
+        local_id="e1",
+        name="Анна Смирнова",
+        type=NodeType.PERSON,
+        mention="Анной Смирновой",
+        aliases=["Аня"],
+    )
+
+    assert entity.aliases == ("Аня",)
+
+
+@pytest.mark.parametrize("aliases", [[""], ["Аня", "АНЯ"], ["Анна Смирнова"]])
+def test_extracted_entity_rejects_invalid_aliases(aliases: object) -> None:
+    with pytest.raises((TypeError, ValueError), match="alias"):
+        ExtractedEntity(
+            local_id="e1",
+            name="Анна Смирнова",
+            type=NodeType.PERSON,
+            mention="Анной Смирновой",
+            aliases=aliases,  # type: ignore[arg-type]
+        )
 
 
 @pytest.mark.parametrize("node_id", ["1person", "_person", "person 1", "", "человек"])

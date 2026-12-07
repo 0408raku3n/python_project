@@ -1,0 +1,38 @@
+{
+  "contract_version": "1",
+  "entities": [
+    {
+      "local_id": "e1",
+      "name": "Анна Смирнова",
+      "type": "person",
+      "mention": "Анной Смирновой",
+      "aliases": ["Аня"]
+    },
+    {
+      "local_id": "e2",
+      "name": "Компания «Север»",
+      "type": "organization",
+      "mention": "Компания «Север»",
+      "aliases": ["Север"]
+    },
+    {
+      "local_id": "e3",
+      "name": "2018 год",
+      "type": "value",
+      "mention": "2018 году",
+      "value_kind": "year",
+      "value": "2018"
+    }
+  ],
+  "relations": [
+    {
+      "local_id": "r1",
+      "source_local_id": "e1",
+      "target_local_id": "e2",
+      "relation": "works_at",
+      "evidence": "Анной Смирновой",
+      "confidence": 0.9
+    }
+  ],
+  "warnings": []
+}

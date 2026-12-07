@@ -50,6 +50,28 @@ def test_example_validates_against_draft_2020_12(schema_name: str, example_name:
     schema_validator(schema_name).validate(read_json(EXAMPLE_DIR / example_name))
 
 
+def test_extraction_alias_example_validates() -> None:
+    schema_validator("extraction-result.schema.json").validate(
+        read_json(EXAMPLE_DIR / "knowledge-extraction-aliases.json")
+    )
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        [""],
+        [1],
+        ["Аня", "Аня"],
+        [f"alias_{index}" for index in range(33)],
+    ],
+)
+def test_extraction_schema_rejects_invalid_aliases(aliases: list[object]) -> None:
+    instance = copy.deepcopy(read_json(EXAMPLE_DIR / "knowledge-extraction-aliases.json"))
+    instance["entities"][0]["aliases"] = aliases
+
+    assert not schema_validator("extraction-result.schema.json").is_valid(instance)
+
+
 @pytest.mark.parametrize("schema_name,_example_name", CONTRACTS)
 def test_no_schema_object_accepts_unexpected_properties(
     schema_name: str, _example_name: str
