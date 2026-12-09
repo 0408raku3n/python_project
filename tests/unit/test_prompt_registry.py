@@ -89,7 +89,9 @@ def test_registry_discovers_four_operations_and_input_contract() -> None:
     assert registry.operations == tuple(sorted(VARIABLES))
     for operation in registry.operations:
         definition = registry.get(operation)  # type: ignore[arg-type]
-        assert definition.version == ("3" if operation == "knowledge.extract" else "1")
+        assert definition.version == (
+            "2" if operation in ("knowledge.extract", "intent.classify") else "1"
+        )
         assert definition.operation == operation
         assert set(definition.required_variables) == set(VARIABLES[operation])
         assert "\n" in definition.system_template
@@ -108,7 +110,9 @@ def test_request_matches_contract_and_fake_gateway_offline(
     )  # type: ignore[arg-type]
     assert isinstance(request, LLMRequest)
     assert request.operation == operation
-    assert request.prompt_version == ("3" if operation == "knowledge.extract" else "1")
+    assert request.prompt_version == (
+        "2" if operation in ("knowledge.extract", "intent.classify") else "1"
+    )
     assert request.params == params()
     assert len(request.messages) == 2
     assert request.response_schema == schema
@@ -308,17 +312,17 @@ def test_source_files_version_change_without_application_code_changes(tmp_path: 
     system_path.write_text(
         system_path.read_text(encoding="utf-8") + "\nНовое правило.\n", encoding="utf-8"
     )
-    update_manifest(target, lambda m: m["prompts"]["intent.classify"].update(version="2"))
+    update_manifest(target, lambda m: m["prompts"]["intent.classify"].update(version="3"))
     after = PromptRegistry(target)
     request_after = after.build_request(
         "intent.classify", variables={"text": "?"},
         response_schema=schema_for("intent.classify"), params=params()
     )
-    assert request_before.prompt_version == "1"
-    assert request_after.prompt_version == "2"
+    assert request_before.prompt_version == "2"
+    assert request_after.prompt_version == "3"
     assert "Новое правило" not in request_before.messages[0].content
     assert "Новое правило" in request_after.messages[0].content
-    assert before.get("intent.classify").version == "1"  # снимок не меняется в процессе
+    assert before.get("intent.classify").version == "2"  # снимок не меняется в процессе
 
 
 @pytest.mark.parametrize(
