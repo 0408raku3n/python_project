@@ -3,6 +3,7 @@
 from .config import LLMSettings, create_llm_gateway
 from .errors import (
     ExtractionInvalidError,
+    InvalidIntentResponseError,
     LLMConfigurationError,
     LLMError,
     LLMInvalidResponseError,
@@ -20,6 +21,7 @@ from .gateway import (
     LLMResponse,
     OperationName,
 )
+from .intent_classifier import IntentClassifier
 from .openai_gateway import OpenAILLMGateway
 from .prompt_registry import PromptDefinition, PromptRegistry, RenderedPrompt
 from .semantic_extractor import SemanticExtractor
@@ -30,6 +32,8 @@ __all__ = [
     "ExtractionInvalidError",
     "FakeLLMGateway",
     "GenerationParams",
+    "IntentClassifier",
+    "InvalidIntentResponseError",
     "LLMConfigurationError",
     "LLMError",
     "LLMGateway",

@@ -2,14 +2,14 @@
   "manifest_version": "1",
   "prompts": {
     "intent.classify": {
-      "version": "1",
+      "version": "2",
       "system_file": "intent-classify.system.txt",
       "user_file": "intent-classify.user.txt",
       "required_variables": ["text"],
       "static_payload": {"mode": "automatic"}
     },
     "knowledge.extract": {
-      "version": "3",
+      "version": "2",
       "system_file": "knowledge-extract.system.txt",
       "user_file": "knowledge-extract.user.txt",
       "required_variables": ["source_ref", "text"]
