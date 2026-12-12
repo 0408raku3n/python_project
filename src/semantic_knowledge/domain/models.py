@@ -62,6 +62,13 @@ class IntentCategory(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
+class AnswerStatus(StrEnum):
+    """Статус ответа на вопрос по семантической модели."""
+
+    ANSWERED = "ANSWERED"
+    INSUFFICIENT_CONTEXT = "INSUFFICIENT_CONTEXT"
+
+
 def validate_identifier(value: object, field: str) -> str:
     """Проверить идентификатор узла или связи и вернуть его строкой."""
 
@@ -430,6 +437,46 @@ class IntentDecision:
                 "clarification_question допустим только для категории "
                 "CLARIFICATION_REQUIRED"
             )
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerResult:
+    """Проверенный ответ и идентификаторы его опоры в подграфе."""
+
+    status: AnswerStatus
+    answer: str
+    used_node_ids: tuple[str, ...] = ()
+    used_edge_ids: tuple[str, ...] = ()
+    contract_version: str = LLM_CONTRACT_VERSION
+
+    def __post_init__(self) -> None:
+        _validate_contract_version(self.contract_version)
+        status = self.status
+        if isinstance(status, str) and not isinstance(status, AnswerStatus):
+            try:
+                status = AnswerStatus(status)
+            except ValueError as error:
+                raise ValueError(f"неизвестный статус ответа: {self.status!r}") from error
+        elif not isinstance(status, AnswerStatus):
+            raise TypeError(f"status должен быть AnswerStatus: {status!r}")
+        object.__setattr__(self, "status", status)
+        _require_non_empty_text(self.answer, "answer")
+
+        node_ids = _as_tuple(self.used_node_ids, str, "used_node_ids")
+        edge_ids = _as_tuple(self.used_edge_ids, str, "used_edge_ids")
+        for node_id in node_ids:
+            _require_non_empty_text(node_id, "used_node_ids item")
+        for edge_id in edge_ids:
+            _require_non_empty_text(edge_id, "used_edge_ids item")
+        _ensure_unique(node_ids, "used_node_ids")
+        _ensure_unique(edge_ids, "used_edge_ids")
+        object.__setattr__(self, "used_node_ids", node_ids)
+        object.__setattr__(self, "used_edge_ids", edge_ids)
+
+        if status is AnswerStatus.ANSWERED and not (node_ids or edge_ids):
+            raise ValueError("для ANSWERED требуется хотя бы один использованный ID")
+        if status is AnswerStatus.INSUFFICIENT_CONTEXT and (node_ids or edge_ids):
+            raise ValueError("для INSUFFICIENT_CONTEXT списки использованных ID должны быть пусты")
 
 
 @dataclass(frozen=True, slots=True)

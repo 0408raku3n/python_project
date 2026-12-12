@@ -85,7 +85,7 @@ def test_contract_example_through_real_registry() -> None:
     assert all(r.source_ref == SOURCE and r.evidence in text for r in result.relations)
     request, = gateway.calls
     assert request.params == PARAMS
-    assert request.prompt_version == "3"
+    assert request.prompt_version == "2"
     assert request.response_schema == json.loads(
         (ROOT / "docs/llm/schemas/extraction-result.schema.json").read_text(encoding="utf-8")
     )

@@ -41,3 +41,7 @@ class InvalidIntentResponseError(LLMInvalidResponseError):
     """Ответ классификации не соответствует контракту IntentDecision."""
 
     code = "INVALID_INTENT_RESPONSE"
+
+
+class AnswerGenerationError(LLMInvalidResponseError):
+    """Ответ LLM не прошёл семантическую проверку относительно подграфа."""
