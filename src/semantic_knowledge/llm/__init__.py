@@ -1,7 +1,11 @@
 """Порт LLM, OpenAI-адаптер, сценарный тестовый провайдер и конфигурация."""
 
+from semantic_knowledge.domain.models import AnswerResult, AnswerStatus
+
+from .answer_generator import AnswerGenerator
 from .config import LLMSettings, create_llm_gateway
 from .errors import (
+    AnswerGenerationError,
     ExtractionInvalidError,
     InvalidIntentResponseError,
     LLMConfigurationError,
@@ -28,6 +32,10 @@ from .semantic_extractor import SemanticExtractor
 from .structured import generate_structured, parse_structured_response
 
 __all__ = [
+    "AnswerGenerationError",
+    "AnswerGenerator",
+    "AnswerResult",
+    "AnswerStatus",
     "ExpectedLLMCall",
     "ExtractionInvalidError",
     "FakeLLMGateway",
