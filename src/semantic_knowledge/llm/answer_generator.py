@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from importlib.resources import files
-from typing import TypeAlias, cast
+from typing import cast
 
 from semantic_knowledge.domain.models import (
     AnswerResult,
@@ -19,7 +19,7 @@ from .gateway import GenerationParams, LLMGateway
 from .prompt_registry import PromptRegistry
 from .structured import generate_structured
 
-SelectedSubgraph: TypeAlias = SemanticGraph | SubgraphSelection
+type SelectedSubgraph = SemanticGraph | SubgraphSelection
 
 
 class AnswerGenerator:
@@ -115,36 +115,36 @@ def _serialize_graph(graph: SemanticGraph) -> dict[str, object]:
 
     nodes: list[dict[str, object]] = []
     for node in graph.nodes:
-        payload: dict[str, object] = {
+        node_payload: dict[str, object] = {
             "id": node.id,
             "name": node.name,
             "type": node.type.value,
         }
         if node.aliases:
-            payload["aliases"] = list(node.aliases)
+            node_payload["aliases"] = list(node.aliases)
         if node.description:
-            payload["description"] = node.description
+            node_payload["description"] = node.description
         if node.value_kind is not None:
-            payload["value_kind"] = node.value_kind.value
+            node_payload["value_kind"] = node.value_kind.value
         if node.value is not None:
-            payload["value"] = node.value
-        nodes.append(payload)
+            node_payload["value"] = node.value
+        nodes.append(node_payload)
 
     edges: list[dict[str, object]] = []
     for edge in graph.edges:
-        payload: dict[str, object] = {
+        edge_payload: dict[str, object] = {
             "id": edge.id,
             "source_node_id": edge.source_node_id,
             "target_node_id": edge.target_node_id,
             "relation": edge.relation,
         }
         if edge.evidence:
-            payload["evidence"] = edge.evidence
+            edge_payload["evidence"] = edge.evidence
         if edge.source_ref:
-            payload["source_ref"] = edge.source_ref
+            edge_payload["source_ref"] = edge.source_ref
         if edge.confidence is not None:
-            payload["confidence"] = edge.confidence
-        edges.append(payload)
+            edge_payload["confidence"] = edge.confidence
+        edges.append(edge_payload)
 
     return {
         "schema_version": graph.schema_version,
