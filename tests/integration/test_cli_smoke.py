@@ -1,6 +1,7 @@
 """Проверки установленной команды в отдельном процессе."""
 
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -26,7 +27,8 @@ def test_cli_help(tmp_path: Path) -> None:
     result = run_cli("--help", tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert "--version" in result.stdout
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    assert "--version" in help_text
 
 
 def test_cli_version(tmp_path: Path) -> None:
