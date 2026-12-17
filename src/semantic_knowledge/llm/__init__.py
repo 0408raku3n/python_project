@@ -1,8 +1,16 @@
 """Порт LLM, OpenAI-адаптер, сценарный тестовый провайдер и конфигурация."""
 
-from semantic_knowledge.domain.models import AnswerResult, AnswerStatus
+from semantic_knowledge.domain.models import (
+    AnswerResult,
+    AnswerStatus,
+    ChangeExplanation,
+    ChangeExplanationItem,
+    ChangeExplanationStatus,
+    ChangeKind,
+)
 
 from .answer_generator import AnswerGenerator
+from .change_explainer import ChangeExplainer
 from .config import LLMSettings, create_llm_gateway
 from .errors import (
     AnswerGenerationError,
@@ -36,6 +44,11 @@ __all__ = [
     "AnswerGenerator",
     "AnswerResult",
     "AnswerStatus",
+    "ChangeExplainer",
+    "ChangeExplanation",
+    "ChangeExplanationItem",
+    "ChangeExplanationStatus",
+    "ChangeKind",
     "ExpectedLLMCall",
     "ExtractionInvalidError",
     "FakeLLMGateway",

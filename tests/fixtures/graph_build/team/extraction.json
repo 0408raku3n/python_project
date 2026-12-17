@@ -1,0 +1,29 @@
+{
+  "contract_version": "1",
+  "entities": [
+    {
+      "local_id": "person_1",
+      "name": "Анна Орлова",
+      "type": "person",
+      "mention": "Анна Орлова",
+      "aliases": ["Аня"]
+    },
+    {
+      "local_id": "lab_1",
+      "name": "Лаборатория «Спектр»",
+      "type": "organization",
+      "mention": "лабораторией «Спектр»"
+    }
+  ],
+  "relations": [
+    {
+      "local_id": "edge_1",
+      "source_local_id": "person_1",
+      "target_local_id": "lab_1",
+      "relation": "leads",
+      "evidence": "Анна Орлова (Аня) руководит лабораторией «Спектр».",
+      "confidence": 0.9
+    }
+  ],
+  "warnings": []
+}
