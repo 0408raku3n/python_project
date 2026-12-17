@@ -1,0 +1,6 @@
+digraph "semantic_graph" {
+  graph [revision="1", schema_version="1"];
+  "lab_1" [label="Лаборатория «Спектр»", type="organization"];
+  "person_1" [aliases="[\"Аня\"]", label="Анна Орлова", type="person"];
+  "person_1" -> "lab_1" [confidence="0.9", evidence="Анна Орлова (Аня) руководит лабораторией «Спектр».", id="edge_1", label="leads", source_ref="team/input.txt"];
+}

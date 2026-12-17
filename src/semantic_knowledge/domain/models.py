@@ -479,6 +479,54 @@ class AnswerResult:
             raise ValueError("для INSUFFICIENT_CONTEXT списки использованных ID должны быть пусты")
 
 
+class ChangeKind(StrEnum):
+    """Фактически выполненное действие над элементом графа."""
+
+    ADDED = "added"
+    UPDATED = "updated"
+    DELETED = "deleted"
+
+
+class ChangeExplanationStatus(StrEnum):
+    EXPLAINED = "EXPLAINED"
+    NO_CHANGES = "NO_CHANGES"
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeExplanationItem:
+    """Пояснение, привязанное к одному элементу журнала."""
+
+    change_id: str
+    kind: ChangeKind
+    text: str
+
+    def __post_init__(self) -> None:
+        _require_non_empty_text(self.change_id, "change_id")
+        object.__setattr__(self, "kind", ChangeKind(self.kind))
+        _require_non_empty_text(self.text, "text")
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeExplanation:
+    """Результат операции changes.explain по контракту версии 1."""
+
+    status: ChangeExplanationStatus
+    message: str
+    items: tuple[ChangeExplanationItem, ...] = ()
+    contract_version: str = LLM_CONTRACT_VERSION
+
+    def __post_init__(self) -> None:
+        _validate_contract_version(self.contract_version)
+        status = ChangeExplanationStatus(self.status)
+        object.__setattr__(self, "status", status)
+        _require_non_empty_text(self.message, "message")
+        items = _as_tuple(self.items, ChangeExplanationItem, "items")
+        _ensure_unique(tuple(item.change_id for item in items), "change_id")
+        object.__setattr__(self, "items", items)
+        if (status is ChangeExplanationStatus.EXPLAINED) != bool(items):
+            raise ValueError("EXPLAINED требует непустой журнал, NO_CHANGES — пустой")
+
+
 @dataclass(frozen=True, slots=True)
 class ExtractedEntity:
     """Кандидат сущности из ответа LLM; local_id действует только внутри ответа."""
