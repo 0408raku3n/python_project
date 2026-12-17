@@ -21,7 +21,7 @@
       "required_variables": ["question", "context"]
     },
     "changes.explain": {
-      "version": "1",
+      "version": "2",
       "system_file": "changes-explain.system.txt",
       "user_file": "changes-explain.user.txt",
       "required_variables": ["base_revision", "saved_revision", "applied_changes"]
