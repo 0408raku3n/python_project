@@ -299,6 +299,33 @@ def test_long_question_classified_as_ingest_requires_clarification_and_no_write(
     gateway.assert_all_consumed()
 
 
+def test_unpunctuated_question_classified_as_ingest_stops_before_extraction(
+    tmp_path: Path,
+) -> None:
+    model = tmp_path / "model.dot"
+    GraphRepository().create(model)
+    before = model.read_bytes()
+    gateway = FakeLLMGateway()
+    service = build_service(gateway)
+    gateway.enqueue("intent.classify", decision_payload("INGEST", 0.95))
+
+    result = service.process_file(
+        ProcessingRequest(
+            "process",
+            "Можешь ли рассказать, какие события связаны с проектом",
+        ),
+        model,
+        confirm=lambda _preview: pytest.fail("Вопрос не должен предлагаться к записи"),
+    )
+
+    assert result.intent is IntentCategory.CLARIFICATION_REQUIRED
+    assert result.routing_status is RoutingStatus.QUESTION_IN_INGEST
+    assert result.save_status == "not_needed"
+    assert [call.operation for call in gateway.calls] == ["intent.classify"]
+    assert model.read_bytes() == before
+    gateway.assert_all_consumed()
+
+
 def test_invalid_intent_response_is_reported_and_does_not_write(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -253,9 +253,17 @@ def test_invalid_confidence_threshold_is_rejected(value: float) -> None:
     [
         ("Кто основал компанию?", True),
         ("Пожалуйста, перечисли события проекта.", True),
+        ("Можешь ли рассказать, какие события связаны с проектом", True),
+        ("Можешь рассказать, какие события связаны с проектом", True),
+        ("Could you tell me who founded the company", True),
+        ("Мне интересно, кто руководит лабораторией", True),
         ("Which person founded the project?", True),
         ("Загрузи текст: «Кто отвечает за выпуск?» Анна ответила.", False),
+        ("Загрузи заметку: 'Who founded the company?' The report continues.", False),
+        ("Загрузи заметку: 'The company's founder asked who led the team?'", False),
+        ("Загрузи заметку: ‘Кто создал проект?’ В документе есть ответ.", False),
         ("Компания «Север» основана в 2018 году.", False),
+        ("The company's product launched in 2024.", False),
     ],
 )
 def test_detects_direct_question_outside_quotes(text: str, expected: bool) -> None:
