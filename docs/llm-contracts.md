@@ -273,14 +273,17 @@ ExtractedRelation
   запрещён доменной моделью. Журнал строится из фактической разницы состояний:
   одинаковые значения не считаются изменениями, а в запрос передаются только
   затронутые элементы.
-- Сценарий применения и объяснения патча (`application/application_service.py`,
-  класс `ApplicationService`, экспортируемый из `semantic_knowledge.application`)
-  предоставляет `apply_patch(path, patch)` и `apply_extraction(path, extraction)`.
-  Он загружает модель, использует проверенный результат
-  `PatchValidator.validate_or_raise`, увеличивает ревизию и сохраняет граф только
-  при содержательном изменении. После успешной записи возвращает
-  `PatchProcessingResult(graph, explanation)`. При ошибке проверки или записи
-  объяснение не запускается.
+- Основной CLI-сценарий (`application/service.py::ApplicationService`) вызывает
+  `ChangeExplainer` из `process_file` только после успешного сохранения
+  подтверждённого изменения. Объяснение передаётся в
+  `ProcessingResult.explanation`; CLI печатает его после сообщения о сохранении.
+  При отказе пользователя, no-op или ошибке сохранения explainer не вызывается.
+- Прямой patch API (`application/application_service.py::ApplicationService`)
+  также предоставляет `apply_patch(path, patch)` и
+  `apply_extraction(path, extraction)`, возвращая
+  `PatchProcessingResult(graph, explanation)` после успешной записи. Это
+  отдельный фасад с тем же именем класса; см. архитектурное замечание в
+  [заметке ревью MVP](review-mvp-0.1.0.md#r8-два-публичных-класса-с-именем-applicationservice).
 - Ответ проверяется по схеме в ресурсах пакета, затем проверяются статус,
   полнота и уникальность идентификаторов и соответствие типов действий журналу.
   Эта проверка подтверждает привязку ответа к журналу, но не способна доказать

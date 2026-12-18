@@ -16,11 +16,13 @@ from semantic_knowledge.application.intent_resolution import (
 )
 from semantic_knowledge.domain.models import (
     AnswerResult,
+    ChangeExplanation,
     ExtractionResult,
     IntentCategory,
     IntentDecision,
     SemanticGraph,
 )
+from semantic_knowledge.domain.patches import GraphPatch
 from semantic_knowledge.graph.patch_applier import PatchApplier, PatchApplyResult
 from semantic_knowledge.graph.patch_planner import ExplicitChange, PatchPlanner, PatchPlanningError
 from semantic_knowledge.graph.subgraph_selector import (
@@ -30,6 +32,7 @@ from semantic_knowledge.graph.subgraph_selector import (
 )
 from semantic_knowledge.graph.validator import GraphValidationError
 from semantic_knowledge.llm.answer_generator import AnswerGenerator
+from semantic_knowledge.llm.change_explainer import ChangeExplainer
 from semantic_knowledge.llm.intent_classifier import IntentClassifier
 from semantic_knowledge.llm.semantic_extractor import SemanticExtractor
 from semantic_knowledge.storage.dot_codec import DotCodecError
@@ -56,7 +59,7 @@ class ProcessingRequest:
 
 @dataclass(frozen=True, slots=True)
 class ProcessingResult:
-    """Результат маршрутизации и граф, который можно передать хранилищу."""
+    """Результат маршрутизации; process_file добавляет объяснение после сохранения."""
 
     intent: IntentCategory
     graph: SemanticGraph
@@ -73,6 +76,7 @@ class ProcessingResult:
     explicit_intent: IntentCategory | None = None
     confidence_threshold: float | None = None
     routing_status: RoutingStatus = RoutingStatus.ROUTED
+    explanation: ChangeExplanation | None = None
 
 
 class ApplicationService:
@@ -85,6 +89,7 @@ class ApplicationService:
         extractor: SemanticExtractor,
         planner: PatchPlanner,
         applier: PatchApplier,
+        change_explainer: ChangeExplainer,
         repository: GraphRepository | None = None,
         min_read_confidence: float = DEFAULT_MIN_READ_CONFIDENCE,
         min_write_intent_confidence: float = DEFAULT_MIN_WRITE_INTENT_CONFIDENCE,
@@ -95,6 +100,7 @@ class ApplicationService:
         self._extractor = extractor
         self._planner = planner
         self._applier = applier
+        self._change_explainer = change_explainer
         self._repository = repository if repository is not None else GraphRepository()
         self._min_read_confidence = validate_confidence_threshold(
             min_read_confidence, "min_read_confidence"
@@ -162,7 +168,14 @@ class ApplicationService:
                     else "IO_ERROR"
                 ),
             )
-        return replace(result, save_status="saved")
+        explanation: ChangeExplanation | None = None
+        if result.patch_result is not None and result.patch_result.changed:
+            patch = GraphPatch(
+                base_revision=result.patch_result.base_revision,
+                operations=tuple(change.operation for change in result.patch_result.changes),
+            )
+            explanation = self._change_explainer.explain(before, patch, result.graph)
+        return replace(result, save_status="saved", explanation=explanation)
 
     def process(
         self,

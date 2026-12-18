@@ -22,6 +22,9 @@
 
 ### R1. Объяснение применённых изменений не подключено к основному CLI-сервису
 
+**Статус:** реализовано в ветке `fix/cli-change-explanations`; объяснение
+добавлено в основной `ProcessingResult` и выводится CLI только после сохранения.
+
 `src/semantic_knowledge/application/service.py` сохраняет результат в
 `process_file`, но не принимает и не вызывает `ChangeExplainer`. В CLI
 `src/semantic_knowledge/cli/main.py::_process` после успешной записи печатается

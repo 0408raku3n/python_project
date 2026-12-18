@@ -20,6 +20,7 @@ from semantic_knowledge.graph.subgraph_selector import SubgraphSelector
 from semantic_knowledge.graph.validator import GraphValidationError
 from semantic_knowledge.llm import (
     AnswerGenerator,
+    ChangeExplainer,
     IntentClassifier,
     LLMError,
     LLMRequest,
@@ -133,6 +134,7 @@ def _build_service() -> ApplicationService:
         classifier=IntentClassifier(gateway, registry, params),
         selector=SubgraphSelector(),
         answer_generator=AnswerGenerator(gateway, registry, params),
+        change_explainer=ChangeExplainer(gateway, registry, params),
         extractor=SemanticExtractor(gateway, registry, params),
         planner=PatchPlanner(),
         applier=PatchApplier(),
@@ -219,6 +221,8 @@ def _process(path: Path, request: ProcessingRequest) -> None:
                 f"Сохранено: {path}, ревизия {result.patch_result.base_revision}"
                 f" -> {result.graph.revision}"
             )
+            if result.explanation is not None:
+                typer.echo(result.explanation.message)
         elif result.answer is not None:
             _print_answer(result.answer)
         elif result.message is not None:

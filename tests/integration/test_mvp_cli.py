@@ -11,7 +11,13 @@ from semantic_knowledge.application.service import ApplicationService
 from semantic_knowledge.cli.main import app
 from semantic_knowledge.domain.models import SemanticGraph, SemanticNode
 from semantic_knowledge.graph.patch_applier import PatchApplyResult
-from semantic_knowledge.llm import FakeLLMGateway, LLMResponse, LLMTimeoutError
+from semantic_knowledge.llm import (
+    FakeLLMGateway,
+    LLMRequest,
+    LLMResponse,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "graph_build"
@@ -36,20 +42,36 @@ def queue_extraction(gateway: FakeLLMGateway, case: str = "team") -> None:
     gateway.enqueue("knowledge.extract", LLMResponse(data, "fake", finish_reason="stop"))
 
 
+def queue_explanation_fallback(gateway: FakeLLMGateway) -> None:
+    gateway.enqueue("changes.explain", LLMUnavailableError("offline"))
+
+
 def test_import_question_and_update_survive_reopening(
-    tmp_path: Path, gateway: FakeLLMGateway
+    tmp_path: Path, gateway: FakeLLMGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runner = CliRunner()
     model = tmp_path / "model.dot"
     source = FIXTURES / "team" / "input.txt"
     args = ["--model", str(model)]
     assert runner.invoke(app, [*args, "init"]).exit_code == 0
+    generate = gateway.generate
+
+    def assert_saved_before_explanation(request: LLMRequest) -> LLMResponse:
+        if request.operation == "changes.explain":
+            persisted = GraphRepository().load(model)
+            assert persisted.revision > 0
+        return generate(request)
+
+    monkeypatch.setattr(gateway, "generate", assert_saved_before_explanation)
 
     queue_extraction(gateway)
+    queue_explanation_fallback(gateway)
     imported = runner.invoke(app, [*args, "ingest", str(source)], input=" ДА \n")
     assert imported.exit_code == 0, imported.output
     assert "Применить изменения?" in imported.stderr
     assert "ревизия 0 -> 1" in imported.stdout
+    assert "Изменения сохранены." in imported.stdout
+    assert imported.stdout.index("Сохранено:") < imported.stdout.index("Изменения сохранены.")
     graph = GraphRepository().load(model)
     (person,) = (node for node in graph.nodes if node.name == "Анна Орлова")
     (lab,) = (node for node in graph.nodes if node.name == "Лаборатория «Спектр»")
@@ -80,6 +102,7 @@ def test_import_question_and_update_survive_reopening(
     assert relation.id in answer.stdout
     assert model.read_bytes() == before_question
 
+    queue_explanation_fallback(gateway)
     updated = runner.invoke(
         app,
         [
@@ -153,6 +176,7 @@ def test_process_routes_each_intent(
     writes = category in {"INGEST", "UPDATE"}
     if writes:
         queue_extraction(gateway)
+        queue_explanation_fallback(gateway)
     text = (FIXTURES / "team" / "input.txt").read_text(encoding="utf-8")
     result = CliRunner().invoke(app, ["--model", str(model), "process", text], input="да\n")
 
@@ -218,6 +242,7 @@ def test_import_second_document_and_repeat_without_duplicates(
     args = ["--model", str(model)]
     assert runner.invoke(app, [*args, "init"]).exit_code == 0
     queue_extraction(gateway)
+    queue_explanation_fallback(gateway)
     first = runner.invoke(
         app, [*args, "ingest", str(FIXTURES / "team" / "input.txt")], input="да\n"
     )
@@ -238,6 +263,7 @@ def test_import_second_document_and_repeat_without_duplicates(
         "warnings": [],
     }
     gateway.enqueue("knowledge.extract", reply(facts))
+    queue_explanation_fallback(gateway)
     result = runner.invoke(app, [*args, "ingest", str(source)], input="да\n")
     assert result.exit_code == 0, result.output
     updated = GraphRepository().load(model)
