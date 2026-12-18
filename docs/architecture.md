@@ -20,15 +20,15 @@
 
 | Слой | Компоненты | Может зависеть от | Не должен зависеть от |
 |---|---|---|---|
-| Interface | `CliApp` | Application, конфигурация | Domain, LLM, файловая система напрямую |
-| Application | `ApplicationService` | доменные сервисы, адаптеры через интерфейсы | конкретного LLM-провайдера, `pydot`, CLI |
-| LLM Processing | `LLMGateway`, `PromptRegistry`, `SemanticExtractor`, `IntentClassifier`, `AnswerGenerator`, `ChangeExplainer` | порт `LLMGateway`, модели данных | `pydot`, файловой системы, CLI |
+| Interface | `CliApp` | Application, конфигурация, модели и типы ошибок для сборки сервиса и форматирования | бизнес-логики, операций с DOT в обход Application, вызовов провайдера LLM напрямую |
+| Application | `ApplicationService`, `intent_resolution`, сценарий применения/объяснения патча | доменные сервисы, компоненты LLM, Graph Operations, Persistence, модели данных | конкретного SDK LLM-провайдера, `pydot`, CLI |
+| LLM Processing | `LLMGateway`, `PromptRegistry`, `SemanticExtractor`, `IntentClassifier`, `AnswerGenerator`, `ChangeExplainer` | порт `LLMGateway`, модели данных, проверка подграфа и доменных результатов | файловой системы, CLI |
 | Graph Domain | модели данных, `GraphValidator`, `PatchValidator` | только модели данных и стандартную библиотеку | LLM, файловой системы, CLI, `pydot` |
-| Graph Operations | `SubgraphSelector`, `EntityResolver`, `PatchPlanner`, `PatchApplier` | модели данных, доменные сервисы, порт LLM | файловой системы, CLI |
+| Graph Operations | `SubgraphSelector`, `EntityResolver`, `PatchPlanner`, `PatchApplier` | модели данных, доменные сервисы | LLM, файловой системы, CLI |
 | Persistence | `DotCodec`, `GraphRepository` | `pydot`, модели данных, `GraphValidator` | LLM, CLI |
 | Testing | `FakeLLMGateway`, фикстуры | порты и модели | сети и реальных API-ключей |
 
-Направление зависимостей: Interface → Application → (LLM Processing, Graph Operations, Persistence) → Graph Domain. Обратные импорты запрещены.
+Направление зависимостей: Interface → Application → (LLM Processing, Graph Operations, Persistence) → Graph Domain. Доменный слой не импортирует LLM, графовые операции, хранилище, прикладной слой или CLI. Циклические импорты между модулями пакета запрещены и проверяются тестом `tests/unit/test_architecture.py`.
 
 ## Типы компонентов
 
@@ -172,17 +172,33 @@
 - **Зависимости:** доменные сервисы и адаптеры, переданные через конструктор.
 - **Ответственность:** координация сценариев «построить», «ответить», «обновить», «загрузить документ»; выбор последовательности вызовов; отсутствие прямой работы с LLM, `pydot` и файлами.
 
-Интерфейс шага 29 — `process(request, graph, confirm=None)`. Вызывающий
-код передаёт загруженный граф и текст, для документа указывает `source_ref`.
-При необходимости он принимает решение по переданному в `confirm`
-предпросмотру. Без подтверждения итоговый граф остаётся исходным, а запись
-изменений доступна через `patch_result`. Флаг `changed` означает, что
-подтверждённый новый граф можно сохранить на шаге 30.
+Основной интерфейс маршрутизации — `process(request, graph, confirm=None)`.
+Вызывающий код передаёт загруженный граф и текст, для документа указывает
+`source_ref`. При необходимости он принимает решение по переданному в
+`confirm` предпросмотру. Без подтверждения итоговый граф остаётся исходным,
+а запись изменений доступна через `patch_result`; флаг `changed` означает,
+что подтверждённый новый граф можно сохранить. Метод `process_file` читает
+актуальный DOT-файл, вызывает `process` и атомарно сохраняет подтверждённый
+результат, обнаруживая конфликт внешнего изменения файла.
+
+`ApplicationService` также разделяет явные CLI-команды (`ask`, `update`,
+`ingest`) и автоматический режим (`process`/`automatic`), применяет пороги
+уверенности классификатора и возвращает в `ProcessingResult` источник
+намерения, исходное решение, порог и статус маршрутизации. Явные команды
+имеют приоритет и не вызывают классификатор; при низкой уверенности или
+неоднозначности запись не выполняется.
 
 Для `update` сервис передаёт планировщику релевантный подграф и извлечённые
 факты. Замена и удаление существующих объектов используют типизированные
 `explicit_changes`. Контракт извлечения фактов не формирует такие команды
 из свободного текста.
+
+Сценарий применения и объяснения патча доступен через
+`application.application_service.ApplicationService` (`apply_patch`,
+`apply_extraction`): он проверяет патч, сохраняет содержательное изменение
+через `GraphRepository` и формирует `ChangeExplanation` с локальным
+fallback при недоступности LLM. Объяснение вызывается только после успешной
+записи.
 
 #### CliApp
 
@@ -256,7 +272,7 @@ flowchart TD
 5. **Публикация.** После успешной проверки копия становится новым состоянием, ревизия увеличивается на единицу, `GraphRepository` атомарно записывает файл. При ошибке сохранения новое состояние не публикуется.
 6. **Ручное редактирование.** Файл остаётся источником истины: изменение, сделанное вручную, обнаруживается при следующей загрузке; ревизию должен увеличить редактор.
 
-Граф не является потокобезопасным. В MVP предполагается один процесс и один писатель; защита от параллельных изменений и история ревизий относятся к последующим этапам.
+Граф не является потокобезопасным. В MVP предполагается один процесс и один писатель; конкурентное внешнее изменение обнаруживается при сохранении, но автоматическое слияние версий не выполняется.
 
 ## Жизненный цикл GraphPatch
 
@@ -314,17 +330,12 @@ sequenceDiagram
     actor U as Пользователь
     participant CLI as CliApp
     participant APP as ApplicationService
-    participant IC as IntentClassifier
     participant L as LLMGateway
     participant SS as SubgraphSelector
     participant AG as AnswerGenerator
 
     U->>CLI: ask "вопрос"
     CLI->>APP: ProcessingRequest(QUESTION)
-    APP->>IC: classify(message)
-    IC->>L: запрос классификации
-    L-->>IC: IntentDecision
-    IC-->>APP: QUESTION
     APP->>SS: select(graph, message)
     SS-->>APP: подграф или пустой результат
     alt подграф найден
@@ -347,47 +358,41 @@ sequenceDiagram
     actor U as Пользователь
     participant CLI as CliApp
     participant APP as ApplicationService
-    participant IC as IntentClassifier
     participant SS as SubgraphSelector
-    participant PP as PatchPlanner
+    participant SE as SemanticExtractor
     participant L as LLMGateway
-    participant PV as PatchValidator
+    participant PP as PatchPlanner
     participant PA as PatchApplier
-    participant GV as GraphValidator
     participant GR as GraphRepository
-    participant CE as ChangeExplainer
 
     U->>CLI: update "измени факт"
     CLI->>APP: ProcessingRequest(UPDATE)
-    APP->>IC: classify(message)
-    IC-->>APP: UPDATE (или команда задана явно)
     APP->>SS: select(graph, message)
     SS-->>APP: релевантный подграф
-    APP->>PP: plan(change, subgraph)
-    PP->>L: запрос предложения операций
-    L-->>PP: структурированные операции
-    PP-->>APP: GraphPatch
-    APP->>PV: validate(patch, graph)
-    alt патч корректен
-        PV-->>APP: ok
-        APP->>PA: apply(graph, patch)
-        PA-->>APP: копия и запись изменений
-        APP->>GV: validate(new_graph)
-        GV-->>APP: ok
-        APP->>GR: save(new_graph)
-        GR-->>APP: ревизия увеличена
-        APP->>CE: explain(changes)
-        CE-->>APP: объяснение
-        APP-->>CLI: ProcessingResult
-        CLI-->>U: что изменено
-    else патч отклонён
-        PV-->>APP: диагностики
-        APP-->>CLI: ошибка без изменения файла
-        CLI-->>U: причина отказа
-    end
+    APP->>SE: extract(text, source_ref)
+    SE->>L: запрос извлечения знаний
+    L-->>SE: структурированный JSON
+    SE-->>APP: ExtractionResult
+    APP->>PP: plan(graph, subgraph, extraction, explicit_changes)
+    PP-->>APP: проверенный GraphPatch
+    APP->>PA: apply(graph, patch)
+    PA-->>APP: предпросмотр изменений
+    APP-->>CLI: ProcessingResult с предпросмотром
+    CLI->>U: показать операции и запросить подтверждение
+    U->>CLI: да
+    CLI->>APP: подтвердить и сохранить через process_file
+    APP->>GR: атомарно сохранить новый граф
+    GR-->>APP: ревизия увеличена
+    APP-->>CLI: ProcessingResult
+    CLI-->>U: сообщение о сохранении
 ```
 
-Явные команды `ask` и `update` не требуют классификатора; автоматический режим `process` вызывает его для выбора сценария. Загрузка большого документа отличается от `ingest` только режимом разбиения текста и последующим объединением знаний; последовательность проверки и сохранения остаётся общей.
+Явные команды `ask`, `update` и `ingest` не требуют классификатора; автоматический
+режим `process` вызывает его для выбора сценария и применяет пороги уверенности.
+Большие документы в MVP передаются в LLM целиком в пределах лимита ответа;
+разбиение на фрагменты и последующее объединение знаний не реализованы.
+Объяснение сохранённых изменений доступно через `ChangeExplainer` и сценарий
+применения патча; при недоступности LLM используется детерминированный fallback.
 
 ## Ошибки и коды завершения
 
@@ -412,10 +417,14 @@ sequenceDiagram
 - [ADR-0005. Стабильные идентификаторы](adr/0005-stable-identifiers.md)
 - [ADR-0006. Атомарные патчи и ревизии](adr/0006-atomic-patches-and-revisions.md)
 
-## Открытые вопросы
+## Связанные документы
 
-- Точный состав атрибутов узлов, связей и фактов — после `docs/semantic-model.md`.
-- Схемы запросов и ответов LLM, параметры воспроизводимости — после `docs/llm-contracts.md`.
-- Команды CLI, формат вывода и коды завершения — после `docs/user-scenarios.md`.
-- Алгоритм поиска подграфа и ранжирование — после `docs/subgraph-selection.md`.
-- Разбиение больших документов, история ревизий, разрешение конфликтов и оценка качества ответов — за пределами MVP.
+- [Семантическая модель](semantic-model.md)
+- [Формат DOT](dot-storage.md)
+- [Формат патчей](graph-patches.md)
+- [Выбор подграфа](subgraph-selection.md)
+- [Классификация намерений](intent-classification.md)
+- [Контракты LLM](llm-contracts.md)
+- [Пользовательские сценарии](user-scenarios.md)
+- [Пошаговая демонстрация MVP](demo.md)
+- [Известные ограничения версии 0.1.0](limitations.md)

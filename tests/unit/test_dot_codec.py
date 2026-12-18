@@ -20,6 +20,7 @@ def test_examples_round_trip() -> None:
         "examples/dot/valid.dot",
         "examples/dot/aliases.dot",
         "examples/example-model.dot",
+        "examples/demo/model.dot",
     ):
         graph = codec.parse(Path(filename).read_text(encoding="utf-8"))
         assert codec.parse(codec.serialize(graph)) == graph
