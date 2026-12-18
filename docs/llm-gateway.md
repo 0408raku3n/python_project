@@ -27,7 +27,7 @@ request = LLMRequest(
 # generate_structured(gateway, request) -> dict; для fake предварительно задайте ответы.
 ```
 
-`generate(request)` возвращает `LLMResponse` с исходным текстом и метаданными. Общая функция `generate_structured(gateway, request)` разбирает **один** JSON-объект, отклоняет дубли ключей, `NaN`/`Infinity`, усечённый/пустой ответ и валидирует его против переданной JSON Schema 2020-12. Не выполняет семантических проверок соответствия источнику/графу: их добавят обработчики операций по плану.
+`generate(request)` возвращает `LLMResponse` с исходным текстом и метаданными. Общая функция `generate_structured(gateway, request)` разбирает **один** JSON-объект, отклоняет дубли ключей, `NaN`/`Infinity`, усечённый/пустой ответ и валидирует его против переданной JSON Schema 2020-12. Она не выполняет семантических проверок соответствия источнику или графу: эти проверки самостоятельно выполняют обработчики операций (`SemanticExtractor`, `IntentClassifier`, `AnswerGenerator`, `ChangeExplainer`).
 
 ## Конфигурация и секреты
 
