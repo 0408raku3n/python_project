@@ -23,13 +23,38 @@ _QUOTE_PAIRS = {
     "«": "»",
     "“": "”",
     "„": "“",
+    "‘": "’",
     '"': '"',
+    "'": "'",
 }
 
 _QUESTION_REQUEST = re.compile(
     r"(?<!\w)(?:"
-    r"скажи|расскажи|покажи|объясни|перечисли|сравни|ответь|подскажи|уточни|"
+    r"скажи(?:те)?|расскажи(?:те)?|покажи(?:те)?|объясни(?:те)?|"
+    r"перечисли(?:те)?|сравни(?:те)?|ответь(?:те)?|подскажи(?:те)?|"
+    r"уточни(?:те)?|"
     r"explain|list|show|tell|compare|describe"
+    r")(?!\w)",
+    re.IGNORECASE,
+)
+
+_QUESTION_MODAL = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:можешь|можете|могли|могла|могло)(?:\s+(?:ли|бы|ты|вы))*"
+    r"|можно\s+ли"
+    r"|(?:can|could|would|will)\s+you(?:\s+please)?"
+    r")(?:\s+)"
+    r"(?:рассказать|показать|объяснить|перечислить|сравнить|ответить|"
+    r"подсказать|уточнить|tell|explain|show|list|compare|describe)"
+    r"(?!\w)",
+    re.IGNORECASE,
+)
+
+_QUESTION_SEEKING = re.compile(
+    r"(?<!\w)(?:"
+    r"мне интересно|интересно узнать|хочу узнать|хотел(?:а|и)? бы узнать|"
+    r"подскажите|уточните|i want to know|i'd like to know|i am wondering|"
+    r"i'm wondering|tell me"
     r")(?!\w)",
     re.IGNORECASE,
 )
@@ -115,7 +140,18 @@ def _strip_quoted_spans(text: str) -> str:
 
     result: list[str] = []
     closers: list[str] = []
-    for char in text:
+    for index, char in enumerate(text):
+        apostrophe = (
+            char in {"'", "’"}
+            and index > 0
+            and index + 1 < len(text)
+            and text[index - 1].isalnum()
+            and text[index + 1].isalnum()
+        )
+        if apostrophe:
+            if not closers:
+                result.append(char)
+            continue
         if closers:
             if char == closers[-1]:
                 closers.pop()
@@ -138,6 +174,8 @@ def contains_direct_question(text: str) -> bool:
     return (
         "?" in unquoted
         or _QUESTION_REQUEST.search(unquoted) is not None
+        or _QUESTION_MODAL.search(unquoted) is not None
+        or _QUESTION_SEEKING.search(unquoted) is not None
         or _QUESTION_START.search(unquoted) is not None
     )
 
