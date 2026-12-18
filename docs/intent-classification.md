@@ -246,7 +246,9 @@ decision = classifier.classify("Кто руководит проектом «О�
   фиксируются `intent_source = "explicit_command"` и `explicit_intent`;
 - `explicit_changes` допустимы только в явном режиме `update`; в `process`,
   `automatic`, `ask` или `ingest` такой запрос отклоняется с `INVALID_INPUT` до
-  вызова классификатора;
+  вызова классификатора. Полностью типизированные `explicit_changes` применяются
+  без вызова `SemanticExtractor`; если вместе с ними нужно загрузить новые факты,
+  это следует выполнить отдельным запросом;
 - автоматический режим применяет пороги чтения/записи к проверенному
   `IntentDecision`; при значении ниже порога эффективный маршрут становится
   `CLARIFICATION_REQUIRED`, но исходное `decision.category` и `confidence` не

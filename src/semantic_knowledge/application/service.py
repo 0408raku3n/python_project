@@ -16,6 +16,7 @@ from semantic_knowledge.application.intent_resolution import (
 )
 from semantic_knowledge.domain.models import (
     AnswerResult,
+    ExtractionResult,
     IntentCategory,
     IntentDecision,
     SemanticGraph,
@@ -39,7 +40,12 @@ type ProcessingMode = Literal["ask", "ingest", "update", "process", "automatic"]
 
 @dataclass(frozen=True, slots=True)
 class ProcessingRequest:
-    """Текст, источник и необязательные параметры прикладного запроса."""
+    """Текст, источник и необязательные параметры прикладного запроса.
+
+    Непустой ``explicit_changes`` задаёт завершённые типизированные операции;
+    в таком запросе сервис не вызывает LLM-извлечение дополнительных фактов.
+    Для смешанного запроса используйте отдельные операции.
+    """
 
     mode: ProcessingMode
     text: str
@@ -197,7 +203,11 @@ class ApplicationService:
             answer = self._answer_generator.generate(request.text, scope)
             return self._result(route, graph, answer=answer)
 
-        extraction = self._extractor.extract(request.text, source_ref=request.source_ref)
+        extraction = (
+            ExtractionResult(source_ref=request.source_ref)
+            if request.explicit_changes
+            else self._extractor.extract(request.text, source_ref=request.source_ref)
+        )
         try:
             patch = self._planner.plan(
                 graph, scope, extraction, explicit_changes=request.explicit_changes
