@@ -9,6 +9,8 @@ from typer.testing import CliRunner
 
 from semantic_knowledge.application.service import ApplicationService
 from semantic_knowledge.cli.main import app
+from semantic_knowledge.domain.models import SemanticGraph, SemanticNode
+from semantic_knowledge.graph.patch_applier import PatchApplyResult
 from semantic_knowledge.llm import FakeLLMGateway, LLMResponse, LLMTimeoutError
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
@@ -251,4 +253,46 @@ def test_import_second_document_and_repeat_without_duplicates(
     assert "Без изменений." in repeated.stdout
     assert "Применить изменения?" not in repeated.stderr
     assert model.read_bytes() == before_repeat
+    gateway.assert_all_consumed()
+
+
+@pytest.mark.parametrize("external_revision", [0, 1, None])
+def test_external_edit_before_confirmation_prevents_overwrite(
+    tmp_path: Path,
+    gateway: FakeLLMGateway,
+    monkeypatch: pytest.MonkeyPatch,
+    external_revision: int | None,
+) -> None:
+    model = tmp_path / "model.dot"
+    source = FIXTURES / "team" / "input.txt"
+    repository = GraphRepository()
+    repository.create(model)
+    queue_extraction(gateway)
+    external_bytes: bytes | None = None
+
+    def change_file_then_confirm(_preview: PatchApplyResult) -> bool:
+        nonlocal external_bytes
+        if external_revision is None:
+            model.unlink()
+        else:
+            edited = SemanticGraph(
+                revision=external_revision,
+                nodes=(SemanticNode("external", "Ручная правка", "object"),),
+            )
+            repository.save(model, edited)
+            external_bytes = model.read_bytes()
+        return True
+
+    monkeypatch.setattr("semantic_knowledge.cli.main._confirm", change_file_then_confirm)
+    result = CliRunner().invoke(app, ["--model", str(model), "ingest", str(source)])
+
+    assert result.exit_code == 4, result.output
+    assert "[REVISION_CONFLICT]" in result.stderr
+    assert "Сохранено:" not in result.stdout
+    if external_revision is None:
+        assert not model.exists()
+    else:
+        assert model.read_bytes() == external_bytes
+        assert repository.load(model).revision == external_revision
+    assert list(tmp_path.iterdir()) == ([model] if model.exists() else [])
     gateway.assert_all_consumed()
