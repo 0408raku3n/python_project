@@ -5,7 +5,15 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
-from semantic_knowledge.application.intent_resolution import resolve_intent
+from semantic_knowledge.application.intent_resolution import (
+    DEFAULT_MIN_READ_CONFIDENCE,
+    DEFAULT_MIN_WRITE_INTENT_CONFIDENCE,
+    IntentRoute,
+    IntentSource,
+    RoutingStatus,
+    resolve_intent_route,
+    validate_confidence_threshold,
+)
 from semantic_knowledge.domain.models import (
     AnswerResult,
     IntentCategory,
@@ -55,6 +63,10 @@ class ProcessingResult:
     confirmation_required: bool = False
     save_status: Literal["not_needed", "saved", "failed"] | None = None
     save_error_code: Literal["IO_ERROR", "REVISION_CONFLICT"] | None = None
+    intent_source: IntentSource = IntentSource.EXPLICIT_COMMAND
+    explicit_intent: IntentCategory | None = None
+    confidence_threshold: float | None = None
+    routing_status: RoutingStatus = RoutingStatus.ROUTED
 
 
 class ApplicationService:
@@ -68,6 +80,8 @@ class ApplicationService:
         planner: PatchPlanner,
         applier: PatchApplier,
         repository: GraphRepository | None = None,
+        min_read_confidence: float = DEFAULT_MIN_READ_CONFIDENCE,
+        min_write_intent_confidence: float = DEFAULT_MIN_WRITE_INTENT_CONFIDENCE,
     ) -> None:
         self._classifier = classifier
         self._selector = selector
@@ -76,6 +90,40 @@ class ApplicationService:
         self._planner = planner
         self._applier = applier
         self._repository = repository if repository is not None else GraphRepository()
+        self._min_read_confidence = validate_confidence_threshold(
+            min_read_confidence, "min_read_confidence"
+        )
+        self._min_write_intent_confidence = validate_confidence_threshold(
+            min_write_intent_confidence, "min_write_intent_confidence"
+        )
+
+    @staticmethod
+    def _result(
+        route: IntentRoute,
+        graph: SemanticGraph,
+        *,
+        answer: AnswerResult | None = None,
+        patch_result: PatchApplyResult | None = None,
+        message: str | None = None,
+        diagnostics: tuple[str, ...] = (),
+        changed: bool = False,
+        confirmation_required: bool = False,
+    ) -> ProcessingResult:
+        return ProcessingResult(
+            intent=route.intent,
+            graph=graph,
+            decision=route.decision,
+            answer=answer,
+            patch_result=patch_result,
+            message=route.message if message is None else message,
+            diagnostics=diagnostics,
+            changed=changed,
+            confirmation_required=confirmation_required,
+            intent_source=route.source,
+            explicit_intent=route.explicit_intent,
+            confidence_threshold=route.confidence_threshold,
+            routing_status=route.status,
+        )
 
     def process_file(
         self,
@@ -120,25 +168,23 @@ class ApplicationService:
         """Маршрутизирует запрос и передаёт изменённый граф после подтверждения."""
         if request.mode in ("ask", "ingest", "update") and not request.text.strip():
             raise ValueError("INVALID_INPUT: требуется непустой текст")
-
-        resolved = resolve_intent(request.text, mode=request.mode, classifier=self._classifier)
-        decision = resolved if isinstance(resolved, IntentDecision) else None
-        intent = resolved.category if isinstance(resolved, IntentDecision) else resolved
-        if request.explicit_changes and intent is not IntentCategory.UPDATE:
-            raise ValueError("INVALID_INPUT: явные правки допустимы только при обновлении")
-
-        if intent is IntentCategory.CLARIFICATION_REQUIRED:
-            assert decision is not None
-            return ProcessingResult(
-                intent, graph, decision, message=decision.clarification_question
+        if request.mode != "update" and request.explicit_changes:
+            raise ValueError(
+                "INVALID_INPUT: явные правки допустимы только при обновлении "
+                "(режим update)"
             )
-        if intent is IntentCategory.UNKNOWN:
-            return ProcessingResult(
-                intent,
-                graph,
-                decision,
-                message="Запрос не распознан. Выберите ask, update или ingest.",
-            )
+
+        route = resolve_intent_route(
+            request.text,
+            mode=request.mode,
+            classifier=self._classifier,
+            min_read_confidence=self._min_read_confidence,
+            min_write_intent_confidence=self._min_write_intent_confidence,
+        )
+        intent = route.intent
+
+        if intent in (IntentCategory.CLARIFICATION_REQUIRED, IntentCategory.UNKNOWN):
+            return self._result(route, graph)
 
         scope = (
             graph
@@ -149,7 +195,7 @@ class ApplicationService:
         )
         if intent is IntentCategory.QUESTION:
             answer = self._answer_generator.generate(request.text, scope)
-            return ProcessingResult(intent, graph, decision, answer=answer)
+            return self._result(route, graph, answer=answer)
 
         extraction = self._extractor.extract(request.text, source_ref=request.source_ref)
         try:
@@ -158,18 +204,16 @@ class ApplicationService:
             )
         except PatchPlanningError as error:
             if error.code == "NO_CHANGES":
-                return ProcessingResult(
-                    intent,
+                return self._result(
+                    route,
                     graph,
-                    decision,
                     message="Без изменений.",
                     diagnostics=extraction.warnings,
                 )
             if error.code == "AMBIGUOUS_ENTITY":
-                return ProcessingResult(
-                    intent,
+                return self._result(
+                    route,
                     graph,
-                    decision,
                     message=str(error),
                     diagnostics=(*extraction.warnings, str(error)),
                 )
@@ -177,20 +221,18 @@ class ApplicationService:
 
         preview = self._applier.apply(graph, patch)
         if not preview.changed:
-            return ProcessingResult(
-                intent,
+            return self._result(
+                route,
                 graph,
-                decision,
                 patch_result=preview,
                 message="Без изменений.",
                 diagnostics=extraction.warnings,
             )
 
         accepted = confirm is not None and confirm(preview)
-        return ProcessingResult(
-            intent,
+        return self._result(
+            route,
             preview.graph if accepted else graph,
-            decision,
             patch_result=preview,
             message="Отменено." if confirm is not None and not accepted else None,
             diagnostics=extraction.warnings,
