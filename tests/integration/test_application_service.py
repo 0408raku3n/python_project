@@ -71,14 +71,13 @@ def test_ingest_confirms_validated_changes(gateway_and_service, confirmation) ->
 
 def test_update_applies_explicit_edit_within_context(gateway_and_service) -> None:
     gateway, service = gateway_and_service
-    gateway.enqueue("knowledge.extract", extraction())
     graph = SemanticGraph(nodes=(SemanticNode("person", "Анна", "person"),))
     request = ProcessingRequest(
         "update", "Анна", explicit_changes=(UpdateNode("person", {"label": "Анна Орлова"}),)
     )
     result = service.process(request, graph, confirm=lambda preview: True)
 
-    gateway.assert_all_consumed()
+    assert gateway.calls == []
     assert result.changed
     assert result.graph.node("person").name == "Анна Орлова"
     assert graph.node("person").name == "Анна"

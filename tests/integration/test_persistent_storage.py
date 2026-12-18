@@ -74,7 +74,6 @@ def test_ingest_or_update_without_effect_does_not_write(
     monkeypatch.setattr(GraphRepository, "save", _unexpected_write)
 
     if case == "same_value":
-        _enqueue_extraction(gateway)
         request = ProcessingRequest(
             "update",
             "Анна",

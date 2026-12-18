@@ -101,7 +101,6 @@ def test_explicit_update_wins_over_conflicting_question_text(
 ) -> None:
     gateway = FakeLLMGateway()
     service = build_service(gateway)
-    gateway.enqueue("knowledge.extract", extraction_payload())
     graph = SemanticGraph(nodes=(SemanticNode("person", "Анна", "person"),))
     request = ProcessingRequest(
         "update",
@@ -124,7 +123,7 @@ def test_explicit_update_wins_over_conflicting_question_text(
     assert result.routing_status is RoutingStatus.ROUTED
     assert result.changed
     assert result.graph.node("person").name == "Анна Орлова"
-    assert [call.operation for call in gateway.calls] == ["knowledge.extract"]
+    assert gateway.calls == []
     gateway.assert_all_consumed()
 
 

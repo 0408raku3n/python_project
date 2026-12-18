@@ -80,7 +80,6 @@ def test_import_question_and_update_survive_reopening(
     assert relation.id in answer.stdout
     assert model.read_bytes() == before_question
 
-    queue_extraction(gateway, "no_facts")
     updated = runner.invoke(
         app,
         [

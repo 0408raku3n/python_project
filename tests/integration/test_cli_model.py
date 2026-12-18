@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 
 from semantic_knowledge.cli.main import app
 from semantic_knowledge.llm import FakeLLMGateway, LLMResponse, LLMTimeoutError
+from semantic_knowledge.storage.graph_repository import GraphRepository
 
 runner = CliRunner()
 
@@ -83,6 +84,37 @@ def test_ask_empty_context_does_not_write_model(
     blank = runner.invoke(app, [*args, "ask", " "])
     assert blank.exit_code == 2
     assert "[INVALID_INPUT]" in blank.stderr
+
+
+def test_explicit_rename_does_not_require_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    example = Path(__file__).resolve().parents[2] / "examples" / "dot" / "valid.dot"
+    model = tmp_path / "model.dot"
+    model.write_bytes(example.read_bytes())
+
+    result = runner.invoke(
+        app,
+        [
+            "--model",
+            str(model),
+            "update",
+            "Анна Иванова",
+            "--node-id",
+            "person_1",
+            "--label",
+            "Анна Орлова",
+        ],
+        input="да\n",
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Сохранено:" in result.stdout
+    updated = GraphRepository().load(model)
+    assert updated.revision == 1
+    assert updated.node("person_1").name == "Анна Орлова"
+    assert updated.edge("edge_1").target_node_id == "team_1"
 
 
 @pytest.mark.parametrize("timeout", [False, True])
