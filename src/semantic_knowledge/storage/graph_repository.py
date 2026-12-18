@@ -48,7 +48,12 @@ class GraphRepository:
     def save(
         self, path: Path, graph: SemanticGraph, *, expected_bytes: bytes | None = None
     ) -> None:
-        """Сохраняет граф, проверяя исходный снимок, если он передан."""
+        """Атомарно сохранить граф с best-effort проверкой исходного снимка.
+
+        ``expected_bytes`` обнаруживает изменение, уже существующее при
+        контрольном чтении перед заменой. Это не межпроцессный compare-and-swap:
+        вызывающий код обязан соблюдать модель одного писателя.
+        """
         self._write(path, graph, create=False, expected_bytes=expected_bytes)
 
     def _write(
@@ -75,6 +80,7 @@ class GraphRepository:
             else:
                 if expected_bytes is not None:
                     try:
+                        # Оптимистичная проверка снимка, а не блокировка/CAS.
                         actual_bytes = path.read_bytes()
                     except FileNotFoundError as error:
                         raise GraphRevisionConflictError("Файл модели был удалён.") from error

@@ -4,7 +4,11 @@ import pytest
 
 from semantic_knowledge.domain.models import NodeType, SemanticGraph, SemanticNode
 from semantic_knowledge.graph.validator import GraphValidationError
-from semantic_knowledge.storage.graph_repository import GraphContentError, GraphRepository
+from semantic_knowledge.storage.graph_repository import (
+    GraphContentError,
+    GraphRepository,
+    GraphRevisionConflictError,
+)
 
 
 def test_create_save_and_load(tmp_path: Path) -> None:
@@ -66,3 +70,22 @@ def test_replace_failure_preserves_file(tmp_path: Path, monkeypatch: pytest.Monk
         repo.save(path, SemanticGraph(revision=1))
     assert path.read_bytes() == original
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_save_rejects_snapshot_changed_before_final_check(tmp_path: Path) -> None:
+    path = tmp_path / "graph.dot"
+    repo = GraphRepository()
+    repo.create(path)
+    _, original_bytes = repo.load_snapshot(path)
+    external = SemanticGraph(
+        revision=1,
+        nodes=(SemanticNode("external", "Ручная правка", NodeType.OBJECT),),
+    )
+    repo.save(path, external)
+    external_bytes = path.read_bytes()
+
+    with pytest.raises(GraphRevisionConflictError):
+        repo.save(path, SemanticGraph(revision=2), expected_bytes=original_bytes)
+
+    assert path.read_bytes() == external_bytes
+    assert repo.load(path) == external
