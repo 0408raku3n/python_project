@@ -4,7 +4,7 @@ import pytest
 
 from semantic_knowledge.application.service import ProcessingRequest
 from semantic_knowledge.domain.models import SemanticEdge, SemanticGraph, SemanticNode
-from semantic_knowledge.llm import LLMResponse
+from semantic_knowledge.llm import LLMResponse, LLMUnavailableError
 from semantic_knowledge.storage.graph_repository import GraphContentError, GraphRepository
 
 
@@ -78,6 +78,7 @@ def test_next_request_keeps_manual_facts(tmp_path, make_application) -> None:
     gateway.enqueue(
         "knowledge.extract", LLMResponse(json.dumps(extraction), "fake", finish_reason="stop")
     )
+    gateway.enqueue("changes.explain", LLMUnavailableError("offline"))
 
     result = service.process_file(ProcessingRequest("ingest", "Борис"), path, confirm=lambda _: True)
     reloaded = repo.load(path)

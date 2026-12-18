@@ -6,7 +6,7 @@ from semantic_knowledge.application.service import ProcessingRequest
 from semantic_knowledge.domain.patches import AddNode, GraphPatch, UpdateNode
 from semantic_knowledge.graph.patch_applier import PatchApplyError
 from semantic_knowledge.graph.patch_planner import PatchPlanner
-from semantic_knowledge.llm import LLMResponse
+from semantic_knowledge.llm import LLMResponse, LLMUnavailableError
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
 
@@ -33,9 +33,12 @@ def test_independent_services_update_same_file(tmp_path, make_application) -> No
     for revision, name in enumerate(("Анна", "Борис"), start=1):
         gateway, service = make_application()
         _enqueue_extraction(gateway, name)
+        gateway.enqueue("changes.explain", LLMUnavailableError("offline"))
         result = service.process_file(ProcessingRequest("ingest", name), path, confirm=lambda _: True)
 
         assert result.save_status == "saved"
+        assert result.explanation is not None
+        assert "Изменения сохранены." in result.explanation.message
         assert result.changed
         assert repo.load(path) == result.graph
         assert result.graph.revision == revision
@@ -67,6 +70,7 @@ def test_ingest_or_update_without_effect_does_not_write(
     GraphRepository().create(path)
     gateway, service = make_application()
     _enqueue_extraction(gateway, "Анна")
+    gateway.enqueue("changes.explain", LLMUnavailableError("offline"))
     initial = service.process_file(
         ProcessingRequest("ingest", "Анна"), path, confirm=lambda _: True
     ).graph

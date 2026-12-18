@@ -19,6 +19,7 @@ from semantic_knowledge.graph.patch_planner import PatchPlanner
 from semantic_knowledge.graph.subgraph_selector import SubgraphSelector
 from semantic_knowledge.llm import (
     AnswerGenerator,
+    ChangeExplainer,
     FakeLLMGateway,
     GenerationParams,
     IntentClassifier,
@@ -52,6 +53,7 @@ def build_service(
         classifier=IntentClassifier(gateway, registry, params),
         selector=SubgraphSelector(),
         answer_generator=AnswerGenerator(gateway, registry, params),
+        change_explainer=ChangeExplainer(gateway, registry, params),
         extractor=SemanticExtractor(gateway, registry, params),
         planner=PatchPlanner(),
         applier=PatchApplier(),
