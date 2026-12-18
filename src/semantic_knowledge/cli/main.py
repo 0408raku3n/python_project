@@ -206,7 +206,12 @@ def _process(path: Path, request: ProcessingRequest) -> None:
         if request.mode == "process":
             typer.echo(f"Намерение: {result.intent.value}")
         if result.save_status == "failed":
-            _fail("IO_ERROR", result.message or "Не удалось сохранить модель", 4, path)
+            _fail(
+                result.save_error_code or "IO_ERROR",
+                result.message or "Не удалось сохранить модель",
+                4,
+                path,
+            )
         for diagnostic in result.diagnostics:
             typer.echo(diagnostic, err=True)
         if result.save_status == "saved" and result.patch_result is not None:

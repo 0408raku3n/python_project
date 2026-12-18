@@ -24,7 +24,7 @@ from semantic_knowledge.llm.answer_generator import AnswerGenerator
 from semantic_knowledge.llm.intent_classifier import IntentClassifier
 from semantic_knowledge.llm.semantic_extractor import SemanticExtractor
 from semantic_knowledge.storage.dot_codec import DotCodecError
-from semantic_knowledge.storage.graph_repository import GraphRepository
+from semantic_knowledge.storage.graph_repository import GraphRepository, GraphRevisionConflictError
 
 type ProcessingMode = Literal["ask", "ingest", "update", "process", "automatic"]
 
@@ -54,6 +54,7 @@ class ProcessingResult:
     changed: bool = False
     confirmation_required: bool = False
     save_status: Literal["not_needed", "saved", "failed"] | None = None
+    save_error_code: Literal["IO_ERROR", "REVISION_CONFLICT"] | None = None
 
 
 class ApplicationService:
@@ -84,14 +85,14 @@ class ApplicationService:
         confirm: Callable[[PatchApplyResult], bool] | None = None,
     ) -> ProcessingResult:
         """Обрабатывает запрос над актуальным DOT и сохраняет подтверждённые изменения."""
-        before = self._repository.load(path)
+        before, before_bytes = self._repository.load_snapshot(path)
         result = self.process(request, before, confirm=confirm)
         if not result.changed:
             return replace(result, save_status="not_needed")
 
         try:
-            self._repository.save(path, result.graph)
-        except (OSError, GraphValidationError, DotCodecError) as error:
+            self._repository.save(path, result.graph, expected_bytes=before_bytes)
+        except (OSError, GraphValidationError, DotCodecError, GraphRevisionConflictError) as error:
             message = f"Не удалось сохранить граф {path}: {error}"
             return replace(
                 result,
@@ -101,6 +102,11 @@ class ApplicationService:
                 diagnostics=(*result.diagnostics, message),
                 changed=False,
                 save_status="failed",
+                save_error_code=(
+                    "REVISION_CONFLICT"
+                    if isinstance(error, GraphRevisionConflictError)
+                    else "IO_ERROR"
+                ),
             )
         return replace(result, save_status="saved")
 

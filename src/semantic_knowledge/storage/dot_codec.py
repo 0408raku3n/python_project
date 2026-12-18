@@ -128,13 +128,14 @@ def _parse_aliases(raw: str | None) -> tuple[str, ...]:
 
 
 def _check_graph(nodes: list[SemanticNode], edges: list[SemanticEdge]) -> None:
-    node_ids = [n.id for n in nodes]
-    edge_ids = [e.id for e in edges]
-    if len(set(node_ids)) != len(node_ids) or len(set(edge_ids)) != len(edge_ids):
+    node_ids = {node.id for node in nodes}
+    if len(node_ids) != len(nodes) or len({edge.id for edge in edges}) != len(edges):
         raise DotCodecError("DUPLICATE_ID: повтор идентификатора узла или связи")
     for edge in edges:
-        if edge.source_node_id not in node_ids or edge.target_node_id not in node_ids:
-            raise DotCodecError(f"MISSING_NODE: связь {edge.id} ссылается на отсутствующий узел")
+        missing = {edge.source_node_id, edge.target_node_id} - node_ids
+        if missing:
+            ids = ", ".join(sorted(missing))
+            raise DotCodecError(f"MISSING_NODE: связь {edge.id}, отсутствуют объявления узлов: {ids}")
 
 
 class DotCodec:

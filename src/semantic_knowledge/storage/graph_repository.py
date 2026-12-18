@@ -13,6 +13,10 @@ class GraphContentError(ValueError):
     """Файл содержит некорректную семантическую модель."""
 
 
+class GraphRevisionConflictError(RuntimeError):
+    """Файл изменился после чтения исходной версии."""
+
+
 class GraphRepository:
     """Читает и атомарно записывает графы в файлы DOT."""
 
@@ -28,18 +32,33 @@ class GraphRepository:
 
     def load(self, path: Path) -> SemanticGraph:
         """Читает и проверяет граф. Ошибки файловой системы передаются вызывающему коду."""
+        graph, _ = self.load_snapshot(path)
+        return graph
+
+    def load_snapshot(self, path: Path) -> tuple[SemanticGraph, bytes]:
+        """Читает проверенный граф и исходные байты из одного снимка."""
+        data = path.read_bytes()
         try:
-            graph = self._codec.parse(path.read_bytes().decode("utf-8"))
+            graph = self._codec.parse(data.decode("utf-8"))
             self._validator.validate_or_raise(graph)
         except (UnicodeDecodeError, DotCodecError, GraphValidationError) as error:
             raise GraphContentError(f"{path}: {error}") from error
-        return graph
+        return graph, data
 
-    def save(self, path: Path, graph: SemanticGraph) -> None:
-        """Проверяет граф и атомарно сохраняет его с переданной ревизией."""
-        self._write(path, graph, create=False)
+    def save(
+        self, path: Path, graph: SemanticGraph, *, expected_bytes: bytes | None = None
+    ) -> None:
+        """Сохраняет граф, проверяя исходный снимок, если он передан."""
+        self._write(path, graph, create=False, expected_bytes=expected_bytes)
 
-    def _write(self, path: Path, graph: SemanticGraph, *, create: bool) -> None:
+    def _write(
+        self,
+        path: Path,
+        graph: SemanticGraph,
+        *,
+        create: bool,
+        expected_bytes: bytes | None = None,
+    ) -> None:
         self._validator.validate_or_raise(graph)
         data = self._codec.serialize(graph).encode("utf-8")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +73,13 @@ class GraphRepository:
             if create:
                 os.link(temporary_path, path)
             else:
+                if expected_bytes is not None:
+                    try:
+                        actual_bytes = path.read_bytes()
+                    except FileNotFoundError as error:
+                        raise GraphRevisionConflictError("Файл модели был удалён.") from error
+                    if actual_bytes != expected_bytes:
+                        raise GraphRevisionConflictError("Модель изменилась после чтения.")
                 os.replace(temporary_path, path)
         finally:
             if temporary_path is not None:
