@@ -44,10 +44,20 @@ class PatchPlanner:
     ) -> GraphPatch:
         """Проверяет область явных правок и возвращает готовый к применению патч."""
         if isinstance(subgraph, SubgraphSelection):
-            if subgraph.ambiguous:
+            if explicit_changes:
+                # Явная типизированная операция ссылается на объект по ID;
+                # текстовый поиск не должен отменять это указание пользователя.
+                # Существование ID проверит PatchValidator в полном графе.
+                subgraph = graph
+                scoped_changes: Sequence[ExplicitChange] = ()
+            elif subgraph.ambiguous:
                 raise PatchPlanningError("AMBIGUOUS_ENTITY", "Уточните выбор подграфа")
-            subgraph = subgraph.graph
-        self._check_scope(graph, subgraph, explicit_changes)
+            else:
+                subgraph = subgraph.graph
+                scoped_changes = ()
+        else:
+            scoped_changes = explicit_changes
+        self._check_scope(graph, subgraph, scoped_changes)
 
         resolution = self._resolver.resolve(graph, extraction)
         if resolution.has_ambiguities:
@@ -92,8 +102,9 @@ class PatchPlanner:
             if isinstance(change, UpdateEdge) and isinstance(
                 label := change.attributes.get("label"), str
             ):
-                edge = edges[change.id]
-                known_facts.add((edge.source_node_id, edge.target_node_id, label))
+                edge = edges.get(change.id)
+                if edge is not None:
+                    known_facts.add((edge.source_node_id, edge.target_node_id, label))
 
         edge_numbers = count(1)
         for relation in extraction.relations:

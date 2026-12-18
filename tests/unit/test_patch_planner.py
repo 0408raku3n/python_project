@@ -4,6 +4,7 @@ from semantic_knowledge.domain.models import (
     ExtractedEntity,
     ExtractedRelation,
     ExtractionResult,
+    IntentCategory,
     NodeType,
     SemanticEdge,
     SemanticGraph,
@@ -12,6 +13,10 @@ from semantic_knowledge.domain.models import (
 from semantic_knowledge.domain.patches import AddEdge, AddNode, DeleteEdge, UpdateEdge, UpdateNode
 from semantic_knowledge.graph.patch_planner import PatchPlanner, PatchPlanningError
 from semantic_knowledge.graph.patch_validator import PatchValidationError, PatchValidator
+from semantic_knowledge.graph.subgraph_selector import (
+    SubgraphQuery,
+    SubgraphSelector,
+)
 
 ANNA = SemanticNode(id="a", name="Анна", type=NodeType.PERSON)
 TEAM = SemanticNode(id="b", name="Отдел", type=NodeType.ORGANIZATION)
@@ -95,3 +100,80 @@ def test_explicit_change_outside_subgraph_is_rejected() -> None:
     selection = SemanticGraph(revision=4, nodes=(ANNA,))
     with pytest.raises(PatchPlanningError, match="вне релевантного подграфа"):
         PatchPlanner().plan(GRAPH, selection, EXTRACTION, explicit_changes=(DeleteEdge("edge_1"),))
+
+
+def test_explicit_id_disambiguates_duplicate_name_selection() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(
+            SemanticNode("person_a", "Анна", NodeType.PERSON),
+            SemanticNode("person_b", "Анна", NodeType.PERSON),
+        ),
+    )
+    selection = SubgraphSelector().select(
+        graph, SubgraphQuery("Анна", IntentCategory.UPDATE)
+    )
+    change = UpdateNode("person_b", {"label": "Анна Орлова"})
+
+    assert selection.ambiguous
+    patch = PatchPlanner().plan(
+        graph,
+        selection,
+        ExtractionResult(),
+        explicit_changes=(change,),
+    )
+    updated = PatchValidator().validate_or_raise(patch, graph)
+
+    assert patch.operations == (change,)
+    assert updated.node("person_a").name == "Анна"
+    assert updated.node("person_b").name == "Анна Орлова"
+
+
+def test_explicit_edge_id_disambiguates_duplicate_endpoint_names() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(
+            SemanticNode("person_a", "Анна", NodeType.PERSON),
+            SemanticNode("person_b", "Анна", NodeType.PERSON),
+            SemanticNode("team", "Отдел", NodeType.ORGANIZATION),
+        ),
+        edges=(
+            SemanticEdge("edge_a", "person_a", "team", "works_in"),
+            SemanticEdge("edge_b", "person_b", "team", "works_in"),
+        ),
+    )
+    selection = SubgraphSelector().select(
+        graph, SubgraphQuery("Анна", IntentCategory.UPDATE)
+    )
+    change = UpdateEdge("edge_b", {"label": "leads"})
+
+    assert selection.ambiguous
+    patch = PatchPlanner().plan(
+        graph,
+        selection,
+        ExtractionResult(),
+        explicit_changes=(change,),
+    )
+    updated = PatchValidator().validate_or_raise(patch, graph)
+
+    assert patch.operations == (change,)
+    assert updated.edge("edge_a").relation == "works_in"
+    assert updated.edge("edge_b").relation == "leads"
+
+
+def test_explicit_id_for_missing_object_reports_patch_diagnostic() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(SemanticNode("person_a", "Анна", NodeType.PERSON),),
+    )
+    selection = SubgraphSelector().select(
+        graph, SubgraphQuery("Анна", IntentCategory.UPDATE)
+    )
+
+    with pytest.raises(PatchValidationError, match="MISSING_OBJECT"):
+        PatchPlanner().plan(
+            graph,
+            selection,
+            ExtractionResult(),
+            explicit_changes=(UpdateNode("missing", {"label": "Анна Орлова"}),),
+        )

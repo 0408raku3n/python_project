@@ -7,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from semantic_knowledge.cli.main import app
+from semantic_knowledge.domain.models import NodeType, SemanticGraph, SemanticNode
 from semantic_knowledge.llm import FakeLLMGateway, LLMResponse, LLMTimeoutError
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
@@ -65,6 +66,78 @@ def test_show_missing_model_does_not_create_it(tmp_path: Path) -> None:
     assert shown.exit_code == 4
     assert "[FILE_NOT_FOUND]" in shown.stderr
     assert not model.exists()
+
+
+def test_explicit_id_disambiguates_duplicate_names_without_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    model = tmp_path / "model.dot"
+    repository = GraphRepository()
+    repository.create(model)
+    graph = SemanticGraph(
+        revision=1,
+        nodes=(
+            SemanticNode("person_a", "Анна", NodeType.PERSON),
+            SemanticNode("person_b", "Анна", NodeType.PERSON),
+        ),
+    )
+    repository.save(model, graph)
+
+    result = runner.invoke(
+        app,
+        [
+            "--model",
+            str(model),
+            "update",
+            "Анна",
+            "--node-id",
+            "person_b",
+            "--label",
+            "Анна Орлова",
+        ],
+        input="да\n",
+    )
+
+    assert result.exit_code == 0, result.output
+    updated = repository.load(model)
+    assert updated.revision == 2
+    assert updated.node("person_a").name == "Анна"
+    assert updated.node("person_b").name == "Анна Орлова"
+
+
+def test_explicit_id_for_missing_object_reports_diagnostic_without_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    model = tmp_path / "model.dot"
+    repository = GraphRepository()
+    repository.create(model)
+    graph = SemanticGraph(
+        revision=1,
+        nodes=(SemanticNode("person_a", "Анна", NodeType.PERSON),),
+    )
+    repository.save(model, graph)
+    before = model.read_bytes()
+
+    result = runner.invoke(
+        app,
+        [
+            "--model",
+            str(model),
+            "update",
+            "Анна",
+            "--node-id",
+            "missing",
+            "--label",
+            "Анна Орлова",
+        ],
+        input="да\n",
+    )
+
+    assert result.exit_code == 5, result.output
+    assert "[MISSING_OBJECT]" in result.stderr
+    assert model.read_bytes() == before
 
 
 def test_ask_empty_context_does_not_write_model(
