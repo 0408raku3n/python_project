@@ -122,6 +122,9 @@ CLI использует `_UnavailableTestGateway`; поэтому полнос�
 
 ### R6. `source_ref` может передавать LLM абсолютный путь к локальному файлу
 
+**Статус:** исправлено в ветке `fix/source-ref-privacy`: `source_ref` больше не
+включается в LLM-запрос, а CLI сохраняет только basename файла.
+
 `src/semantic_knowledge/cli/main.py:247` устанавливает `source_ref=str(file)`.
 `SemanticExtractor` передаёт его в `PromptRegistry` вместе с текстом. Если
 пользователь передал абсолютный путь, он уйдёт внешнему LLM-провайдеру и затем

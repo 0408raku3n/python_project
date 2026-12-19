@@ -82,7 +82,14 @@ def test_import_question_and_update_survive_reopening(
         lab.id,
         "leads",
     )
-    assert relation.source_ref == str(source)
+    assert relation.source_ref == source.name
+    extraction_request = next(
+        call for call in gateway.calls if call.operation == "knowledge.extract"
+    )
+    assert json.loads(extraction_request.messages[1].content.splitlines()[-1]) == {
+        "text": source.read_text(encoding="utf-8")
+    }
+    assert str(source) not in "\n".join(message.content for message in extraction_request.messages)
 
     gateway.enqueue(
         "answer.generate",

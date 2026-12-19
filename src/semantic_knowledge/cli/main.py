@@ -248,7 +248,9 @@ def ingest(ctx: typer.Context, file: Path) -> None:
         _fail("INVALID_INPUT", "Документ должен быть в UTF-8", 2, file)
     if not text.strip():
         _fail("INVALID_INPUT", "Документ пуст", 2, file)
-    _process(ctx.obj, ProcessingRequest("ingest", text, source_ref=str(file)))
+    # Keep a readable provenance label without persisting/transmitting the
+    # caller's absolute filesystem path.
+    _process(ctx.obj, ProcessingRequest("ingest", text, source_ref=file.name))
 
 
 @app.command()

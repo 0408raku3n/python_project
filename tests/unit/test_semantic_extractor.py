@@ -85,15 +85,27 @@ def test_contract_example_through_real_registry() -> None:
     assert all(r.source_ref == SOURCE and r.evidence in text for r in result.relations)
     request, = gateway.calls
     assert request.params == PARAMS
-    assert request.prompt_version == "2"
+    assert request.prompt_version == "3"
     assert request.response_schema == json.loads(
         (ROOT / "docs/llm/schemas/extraction-result.schema.json").read_text(encoding="utf-8")
     )
     assert request.messages[0].role == "system"
     assert request.messages[1].role == "user"
-    assert json.loads(request.messages[1].content.splitlines()[-1]) == {
-        "source_ref": SOURCE, "text": text,
-    }
+    assert json.loads(request.messages[1].content.splitlines()[-1]) == {"text": text}
+    gateway.assert_all_consumed()
+
+
+def test_source_reference_stays_local_and_is_not_sent_to_llm() -> None:
+    source_ref = "/home/private-user/research/internal-project.txt"
+    extractor, gateway = prepare(payload())
+
+    result = extractor.extract(TEXT, source_ref=source_ref)
+
+    request, = gateway.calls
+    assert result.source_ref == source_ref
+    assert all(relation.source_ref == source_ref for relation in result.relations)
+    assert all(source_ref not in message.content for message in request.messages)
+    assert json.loads(request.messages[1].content.splitlines()[-1]) == {"text": TEXT}
     gateway.assert_all_consumed()
 
 
