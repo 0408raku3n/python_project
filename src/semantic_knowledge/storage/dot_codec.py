@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
 from decimal import Decimal
 
 import pydot
@@ -214,7 +215,16 @@ class DotCodec:
                 raise DotCodecError("INVALID_ATTRIBUTE: неверная ревизия")
             _check_graph(nodes, edges)
             try:
-                parsed = pydot.graph_from_dot_data(text)
+                # pydot 4.0.1 still calls PyParsing's deprecated camelCase API.
+                # Filter only that upstream warning at the parser boundary.
+                with warnings.catch_warnings():
+                    warnings.filterwarnings(
+                        "ignore",
+                        message=r"'setParseAction' deprecated - use 'set_parse_action'",
+                        category=DeprecationWarning,
+                        module=r"pydot\.dot_parser",
+                    )
+                    parsed = pydot.graph_from_dot_data(text)
             except Exception as error:
                 raise DotCodecError(f"INVALID_DOT: ошибка pydot: {error}") from error
             if parsed is None or len(parsed) != 1:

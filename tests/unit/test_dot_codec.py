@@ -1,5 +1,6 @@
 """Проверки чтения и записи графа DOT."""
 
+import warnings
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,16 @@ def test_examples_round_trip() -> None:
     ):
         graph = codec.parse(Path(filename).read_text(encoding="utf-8"))
         assert codec.parse(codec.serialize(graph)) == graph
+
+
+def test_pydot_legacy_pyparsing_warning_is_filtered_locally() -> None:
+    text = Path("examples/dot/valid.dot").read_text(encoding="utf-8")
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        DotCodec().parse(text)
+
+    assert not any("setParseAction" in str(warning.message) for warning in caught)
 
 
 def test_unicode_escapes_and_order() -> None:
