@@ -197,13 +197,13 @@
 `explicit_changes`. Контракт извлечения фактов не формирует такие команды
 из свободного текста.
 
-Дополнительно прямой patch API доступен через
-`application.application_service.ApplicationService` (`apply_patch`,
-`apply_extraction`): он проверяет патч, сохраняет содержательное изменение
-через `GraphRepository` и возвращает `PatchProcessingResult` с
-`ChangeExplanation`. Для обоих прикладных путей объяснение вызывается только
-после успешной записи и использует локальный fallback при недоступности LLM.
-Одинаковое имя этих двух фасадов отмечено как отдельное замечание ревью.
+Публичный `semantic_knowledge.application.ApplicationService` — основной
+координатор запросов (`process`, `process_file`). Для прямой работы с патчем
+предназначен отдельно названный `PatchApplicationService` из
+`semantic_knowledge.application` (`apply_patch`, `apply_extraction`); он
+возвращает `PatchProcessingResult` с `ChangeExplanation`. Оба сценария вызывают
+объяснение только после успешной записи и используют локальный fallback при
+недоступности LLM.
 
 #### CliApp
 
