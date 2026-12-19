@@ -14,7 +14,8 @@ from semantic_knowledge.application.intent_resolution import (
     contains_direct_question,
     resolve_intent_route,
 )
-from semantic_knowledge.domain.models import IntentCategory
+from semantic_knowledge.application.service import ProcessingResult
+from semantic_knowledge.domain.models import IntentCategory, SemanticGraph
 from semantic_knowledge.llm import (
     FakeLLMGateway,
     GenerationParams,
@@ -30,6 +31,12 @@ ROOT = Path(__file__).resolve().parents[2]
 INTENT_CASES = json.loads(
     (ROOT / "tests/fixtures/intent_cases.json").read_text(encoding="utf-8")
 )["cases"]
+
+
+def test_processing_result_has_neutral_default_for_intent_source() -> None:
+    result = ProcessingResult(intent=IntentCategory.UNKNOWN, graph=SemanticGraph())
+
+    assert result.intent_source is None
 
 
 def payload(

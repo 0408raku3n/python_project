@@ -180,6 +180,10 @@ ApplicationService` экспортировал patch-only фасад из
 
 ### R9. Метаданные источника намерения имеют вводящее в заблуждение значение по умолчанию
 
+**Статус:** исправлено в ветке `fix/processing-result-intent-source-default`;
+для вручную созданного результата источник теперь `None`, сервис маршрутизации
+как и прежде устанавливает конкретный источник.
+
 В `src/semantic_knowledge/application/service.py:66` у `ProcessingResult`
 `intent_source` по умолчанию равен `EXPLICIT_COMMAND`. Результаты,
 сконструированные напрямую (вне `ApplicationService._result`), будут сообщать

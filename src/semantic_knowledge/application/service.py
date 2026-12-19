@@ -72,7 +72,7 @@ class ProcessingResult:
     confirmation_required: bool = False
     save_status: Literal["not_needed", "saved", "failed"] | None = None
     save_error_code: Literal["IO_ERROR", "REVISION_CONFLICT"] | None = None
-    intent_source: IntentSource = IntentSource.EXPLICIT_COMMAND
+    intent_source: IntentSource | None = None
     explicit_intent: IntentCategory | None = None
     confidence_threshold: float | None = None
     routing_status: RoutingStatus = RoutingStatus.ROUTED
