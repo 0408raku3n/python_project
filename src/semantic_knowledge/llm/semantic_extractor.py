@@ -32,7 +32,7 @@ class SemanticExtractor:
         self._params = params
 
     def extract(self, text: str, *, source_ref: str) -> ExtractionResult:
-        """Извлечь факты; source_ref назначает вызывающий код, а не LLM.
+        """Извлечь факты; source_ref назначает вызывающий код и не отправляет LLM.
 
         Пустой текст не требует вызова LLM. Любое нарушение контракта
         отклоняет весь ответ; предупреждения LLM сохраняются в результате.
@@ -51,7 +51,7 @@ class SemanticExtractor:
         )
         request = self._prompt_registry.build_request(
             "knowledge.extract",
-            variables={"source_ref": source_ref, "text": text},
+            variables={"text": text},
             response_schema=schema,
             params=self._params,
         )

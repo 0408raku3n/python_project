@@ -35,7 +35,6 @@ CONTRACTS = [
 VARIABLES: dict[str, dict[str, object]] = {
     "intent.classify": {"text": "Кто создал компанию «Север»?"},
     "knowledge.extract": {
-        "source_ref": "doc_001",
         "text": "Компания «Север» основана Анной Смирновой в 2018 году.",
     },
     "answer.generate": {
@@ -89,9 +88,13 @@ def test_registry_discovers_four_operations_and_input_contract() -> None:
     assert registry.operations == tuple(sorted(VARIABLES))
     for operation in registry.operations:
         definition = registry.get(operation)  # type: ignore[arg-type]
-        assert definition.version == (
-            "2" if operation in ("knowledge.extract", "intent.classify", "changes.explain") else "1"
-        )
+        expected_version = {
+            "intent.classify": "2",
+            "knowledge.extract": "3",
+            "answer.generate": "1",
+            "changes.explain": "2",
+        }[operation]
+        assert definition.version == expected_version
         assert definition.operation == operation
         assert set(definition.required_variables) == set(VARIABLES[operation])
         assert "\n" in definition.system_template
@@ -110,9 +113,13 @@ def test_request_matches_contract_and_fake_gateway_offline(
     )  # type: ignore[arg-type]
     assert isinstance(request, LLMRequest)
     assert request.operation == operation
-    assert request.prompt_version == (
-        "2" if operation in ("knowledge.extract", "intent.classify", "changes.explain") else "1"
-    )
+    expected_version = {
+        "intent.classify": "2",
+        "knowledge.extract": "3",
+        "answer.generate": "1",
+        "changes.explain": "2",
+    }[operation]
+    assert request.prompt_version == expected_version
     assert request.params == params()
     assert len(request.messages) == 2
     assert request.response_schema == schema
@@ -242,7 +249,7 @@ def test_extra_variable_rejected(operation: str) -> None:
         ("intent.classify", {"text": ""}, "text"),
         ("intent.classify", {"text": "   "}, "text"),
         ("intent.classify", {"text": None}, "text"),
-        ("knowledge.extract", {"source_ref": "", "text": "ok"}, "source_ref"),
+        ("knowledge.extract", {"text": ""}, "text"),
         ("answer.generate", {"question": "?", "context": []}, "Контекст"),
         ("answer.generate", {"question": 5, "context": {}}, "question"),
         (

@@ -25,7 +25,7 @@ from .gateway import GenerationParams, LLMMessage, LLMRequest, OperationName
 
 _REQUIRED_BY_CONTRACT: dict[str, frozenset[str]] = {
     "intent.classify": frozenset(("text",)),
-    "knowledge.extract": frozenset(("source_ref", "text")),
+    "knowledge.extract": frozenset(("text",)),
     "answer.generate": frozenset(("question", "context")),
     "changes.explain": frozenset(("base_revision", "saved_revision", "applied_changes")),
 }
@@ -173,7 +173,7 @@ class PromptRegistry:
 
     @staticmethod
     def _validate_input_fields(operation: str, variables: Mapping[str, object]) -> None:
-        for field in ("text", "source_ref", "question"):
+        for field in ("text", "question"):
             if field not in variables:
                 continue
             value = variables[field]
