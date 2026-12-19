@@ -21,7 +21,7 @@ class PatchProcessingResult:
     explanation: ChangeExplanation
 
 
-class ApplicationService:
+class PatchApplicationService:
     """Координирует этап обновления графа после планирования изменений."""
 
     def __init__(

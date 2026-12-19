@@ -162,16 +162,19 @@ CLI использует `_UnavailableTestGateway`; поэтому полнос�
 
 ### R8. Два публичных класса с именем `ApplicationService`
 
-`from semantic_knowledge.application import ApplicationService` экспортирует
-patch-only фасад из `application/application_service.py`, тогда как CLI и
-маршрутизация используют `application/service.py::ApplicationService`.
-Различаются конструкторы и обязанности; одинаковое публичное имя упрощает
-неверный импорт и уже разделило тесты объяснения и тесты маршрутизации по
-разным сервисам.
+**Статус:** исправлено в ветке `fix/application-service-public-api`:
+основной координатор экспортируется как `ApplicationService`, patch-only фасад
+переименован в `PatchApplicationService`.
 
-**Рекомендация:** объединить обязанности либо переименовать patch-only класс
-(например, `PatchApplicationService`) и закрепить один ожидаемый публичный
-импорт в документации и тестах пакета.
+В проверенной ревизии `from semantic_knowledge.application import
+ApplicationService` экспортировал patch-only фасад из
+`application/application_service.py`, тогда как CLI и маршрутизация использовали
+`application/service.py::ApplicationService`. Разные конструкторы и обязанности
+под одним публичным именем создавали риск неверного импорта.
+
+Публичный импорт `semantic_knowledge.application.ApplicationService` теперь
+указывает на маршрутизатор; patch-only API доступен под именем
+`PatchApplicationService`. Тест пакета проверяет обе идентичности и их модули.
 
 ## Почти неважно
 

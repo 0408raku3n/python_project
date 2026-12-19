@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from semantic_knowledge.application import ApplicationService
+from semantic_knowledge.application import PatchApplicationService
 from semantic_knowledge.domain.models import ChangeExplanationStatus, ExtractionResult, NodeType
 from semantic_knowledge.domain.patches import AddNode, GraphPatch, UpdateNode
 from semantic_knowledge.graph.patch_validator import PatchValidationError
@@ -20,8 +20,8 @@ from semantic_knowledge.llm import (
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
 
-def service(repository: GraphRepository, gateway: FakeLLMGateway) -> ApplicationService:
-    return ApplicationService(
+def service(repository: GraphRepository, gateway: FakeLLMGateway) -> PatchApplicationService:
+    return PatchApplicationService(
         repository,
         ChangeExplainer(gateway, PromptRegistry(), GenerationParams(model="fake")),
     )
