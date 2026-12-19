@@ -300,8 +300,16 @@ def test_long_question_classified_as_ingest_requires_clarification_and_no_write(
     gateway.assert_all_consumed()
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Можешь ли рассказать, какие события связаны с проектом",
+        "Можно ли узнать, какие события связаны с проектом",
+        "Подскажете, кто руководит лабораторией",
+    ],
+)
 def test_unpunctuated_question_classified_as_ingest_stops_before_extraction(
-    tmp_path: Path,
+    tmp_path: Path, text: str
 ) -> None:
     model = tmp_path / "model.dot"
     GraphRepository().create(model)
@@ -313,7 +321,7 @@ def test_unpunctuated_question_classified_as_ingest_stops_before_extraction(
     result = service.process_file(
         ProcessingRequest(
             "process",
-            "Можешь ли рассказать, какие события связаны с проектом",
+            text,
         ),
         model,
         confirm=lambda _preview: pytest.fail("Вопрос не должен предлагаться к записи"),

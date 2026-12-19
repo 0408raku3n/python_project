@@ -32,7 +32,7 @@ _QUESTION_REQUEST = re.compile(
     r"(?<!\w)(?:"
     r"скажи(?:те)?|расскажи(?:те)?|покажи(?:те)?|объясни(?:те)?|"
     r"перечисли(?:те)?|сравни(?:те)?|ответь(?:те)?|подскажи(?:те)?|"
-    r"уточни(?:те)?|"
+    r"уточни(?:те)?|скажет(?:е)?|расскажете|покажете|ответите|подскажете|"
     r"explain|list|show|tell|compare|describe"
     r")(?!\w)",
     re.IGNORECASE,
@@ -44,8 +44,9 @@ _QUESTION_MODAL = re.compile(
     r"|можно\s+ли"
     r"|(?:can|could|would|will)\s+you(?:\s+please)?"
     r")(?:\s+)"
-    r"(?:рассказать|показать|объяснить|перечислить|сравнить|ответить|"
-    r"подсказать|уточнить|tell|explain|show|list|compare|describe)"
+    r"(?:узнать|сказать|сообщить|рассказать|показать|объяснить|перечислить|"
+    r"сравнить|ответить|подсказать|уточнить|пояснить|tell|explain|show|list|"
+    r"compare|describe)"
     r"(?!\w)",
     re.IGNORECASE,
 )
@@ -53,7 +54,7 @@ _QUESTION_MODAL = re.compile(
 _QUESTION_SEEKING = re.compile(
     r"(?<!\w)(?:"
     r"мне интересно|интересно узнать|хочу узнать|хотел(?:а|и)? бы узнать|"
-    r"подскажите|уточните|i want to know|i'd like to know|i am wondering|"
+    r"подскажите|подскажете|расскажете|уточните|i want to know|i'd like to know|i am wondering|"
     r"i'm wondering|tell me"
     r")(?!\w)",
     re.IGNORECASE,
