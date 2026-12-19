@@ -47,6 +47,128 @@ def test_known_fact_outside_subgraph_is_not_duplicated() -> None:
         PatchPlanner().plan(GRAPH, SemanticGraph(revision=4), EXTRACTION)
 
 
+def test_new_alias_for_existing_primary_name_is_added_once() -> None:
+    graph = SemanticGraph(revision=4, nodes=(ANNA,))
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                "АННА",
+                NodeType.PERSON,
+                "Анна",
+                aliases=("Аня",),
+            ),
+        )
+    )
+
+    patch = PatchPlanner().plan(graph, graph, extraction)
+
+    assert patch.operations == (UpdateNode("a", {"aliases": ("Аня",)}),)
+    updated = PatchValidator().validate_or_raise(patch, graph)
+    assert updated.node("a").aliases == ("Аня",)
+    with pytest.raises(PatchPlanningError, match="NO_CHANGES"):
+        PatchPlanner().plan(updated, updated, extraction)
+
+
+def test_alias_learning_preserves_existing_spelling_and_deduplicates() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(SemanticNode("a", "Анна", NodeType.PERSON, aliases=("Аня",)),),
+    )
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                "Анна",
+                NodeType.PERSON,
+                "Анна",
+                aliases=("аня", "Аннушка"),
+            ),
+        )
+    )
+
+    patch = PatchPlanner().plan(graph, graph, extraction)
+
+    assert patch.operations == (
+        UpdateNode("a", {"aliases": ("Аня", "Аннушка")}),
+    )
+
+
+def test_extracted_alias_composes_with_other_explicit_node_attributes() -> None:
+    graph = SemanticGraph(revision=4, nodes=(ANNA,))
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                "Анна",
+                NodeType.PERSON,
+                "Анна",
+                aliases=("Аня",),
+            ),
+        )
+    )
+    explicit = UpdateNode("a", {"description": "Руководитель"})
+
+    patch = PatchPlanner().plan(
+        graph, graph, extraction, explicit_changes=(explicit,)
+    )
+
+    assert len(patch.operations) == 1
+    operation = patch.operations[0]
+    assert isinstance(operation, UpdateNode)
+    assert operation.attributes == {
+        "description": "Руководитель",
+        "aliases": ("Аня",),
+    }
+
+
+def test_explicit_alias_update_overrides_extracted_aliases() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(SemanticNode("a", "Анна", NodeType.PERSON, aliases=("Аня",)),),
+    )
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                "Анна",
+                NodeType.PERSON,
+                "Анна",
+                aliases=("Аннушка",),
+            ),
+        )
+    )
+    explicit = UpdateNode("a", {"aliases": []})
+
+    patch = PatchPlanner().plan(
+        graph, graph, extraction, explicit_changes=(explicit,)
+    )
+
+    assert patch.operations == (explicit,)
+    assert PatchValidator().validate_or_raise(patch, graph).node("a").aliases == ()
+
+
+def test_alias_matched_entity_does_not_learn_alias_without_primary_name_match() -> None:
+    graph = SemanticGraph(
+        revision=4,
+        nodes=(SemanticNode("a", "Анна", NodeType.PERSON, aliases=("Аня",)),),
+    )
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                "Аня",
+                NodeType.PERSON,
+                "Аня",
+                aliases=("Аннушка",),
+            ),
+        )
+    )
+
+    with pytest.raises(PatchPlanningError, match="NO_CHANGES"):
+        PatchPlanner().plan(graph, graph, extraction)
+
+
 def test_add_edge_between_existing_nodes_without_removing_other_fact() -> None:
     extraction = ExtractionResult(
         entities=EXTRACTION.entities,
