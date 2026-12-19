@@ -3,7 +3,8 @@
 from collections.abc import Sequence
 from itertools import count
 
-from semantic_knowledge.domain.models import ExtractionResult, SemanticGraph
+from semantic_knowledge.domain.models import ExtractionResult, SemanticGraph, validate_aliases
+from semantic_knowledge.domain.normalization import normalize_name
 from semantic_knowledge.domain.patches import (
     AddEdge,
     AddNode,
@@ -70,6 +71,12 @@ class PatchPlanner:
         operations: list[PatchOperation] = list(explicit_changes)
         entities = {entity.local_id: entity for entity in extraction.entities}
         nodes = {node.id: node for node in graph.nodes}
+        explicit_node_update_indexes = {
+            change.id: index
+            for index, change in enumerate(operations)
+            if isinstance(change, UpdateNode)
+        }
+        aliases_to_update: dict[str, tuple[str, ...]] = {}
         resolved_ids = resolution.resolved_ids
         for match in resolution.matches:
             node_id = resolved_ids[match.local_id]
@@ -91,6 +98,29 @@ class PatchPlanner:
                 raise PatchPlanningError(
                     "AMBIGUOUS_ENTITY", f"Уточните значение сущности {entity.local_id}"
                 )
+            elif (
+                entity.aliases
+                and normalize_name(entity.name) == normalize_name(node.name)
+            ):
+                existing_aliases = aliases_to_update.get(node_id, node.aliases)
+                aliases_to_update[node_id] = _merge_aliases(
+                    node.name, existing_aliases, entity.aliases
+                )
+
+        for node_id, aliases in aliases_to_update.items():
+            if aliases == nodes[node_id].aliases:
+                continue
+            explicit_index = explicit_node_update_indexes.get(node_id)
+            if explicit_index is None:
+                operations.append(UpdateNode(node_id, {"aliases": aliases}))
+                continue
+            explicit_update = operations[explicit_index]
+            assert isinstance(explicit_update, UpdateNode)
+            if "aliases" in explicit_update.attributes:
+                continue
+            attributes = dict(explicit_update.attributes)
+            attributes["aliases"] = aliases
+            operations[explicit_index] = UpdateNode(node_id, attributes)
 
         known_facts = {
             (edge.source_node_id, edge.target_node_id, edge.relation) for edge in graph.edges
@@ -160,3 +190,26 @@ class PatchPlanner:
                 raise PatchPlanningError(
                     "PATCH_PLANNING_FAILED", f"Объект {change.id} вне релевантного подграфа"
                 )
+
+
+def _merge_aliases(
+    primary_name: str,
+    existing: tuple[str, ...],
+    extracted: tuple[str, ...],
+) -> tuple[str, ...]:
+    """Append new aliases without replacing spelling or duplicating normalized forms."""
+
+    merged = list(existing)
+    seen = {normalize_name(alias) for alias in existing}
+    for alias in extracted:
+        normalized = normalize_name(alias)
+        if normalized not in seen:
+            merged.append(alias)
+            seen.add(normalized)
+    try:
+        return validate_aliases(merged, primary_name=primary_name)
+    except (TypeError, ValueError) as error:
+        raise PatchPlanningError(
+            "PATCH_PLANNING_FAILED",
+            f"Не удалось объединить алиасы узла: {error}",
+        ) from error

@@ -13,7 +13,7 @@ from semantic_knowledge.domain.models import (
 )
 from semantic_knowledge.domain.patches import AddEdge, AddNode, GraphPatch
 from semantic_knowledge.graph.patch_applier import PatchApplier, PatchApplyError
-from semantic_knowledge.graph.patch_planner import PatchPlanner
+from semantic_knowledge.graph.patch_planner import PatchPlanner, PatchPlanningError
 from semantic_knowledge.storage.graph_repository import GraphRepository
 
 
@@ -70,6 +70,35 @@ def test_plan_apply_save_and_reload(
 
     with pytest.raises(PatchApplyError, match="REVISION_MISMATCH"):
         PatchApplier().apply(restored, patch)
+
+
+def test_new_alias_for_existing_primary_name_is_saved_and_repeat_is_noop(
+    saved_graph: tuple[GraphRepository, Path, SemanticGraph],
+) -> None:
+    repository, path, original = saved_graph
+    person = original.node("person_1")
+    extraction = ExtractionResult(
+        entities=(
+            ExtractedEntity(
+                "person",
+                person.name,
+                NodeType.PERSON,
+                person.name,
+                aliases=("Аня",),
+            ),
+        ),
+        source_ref="source-001",
+    )
+
+    patch = PatchPlanner().plan(original, original, extraction)
+    applied = PatchApplier().apply(original, patch)
+    repository.save(path, applied.graph)
+    restored = repository.load(path)
+
+    assert restored.revision == original.revision + 1
+    assert restored.node(person.id).aliases == ("Аня",)
+    with pytest.raises(PatchPlanningError, match="NO_CHANGES"):
+        PatchPlanner().plan(restored, restored, extraction)
 
 
 def test_invalid_patch_leaves_saved_graph_intact(
